@@ -1,0 +1,1104 @@
+/**
+ * IMO - Penyimpanan di Google Drive dan Google Sheets (Apps Script)
+ * ===================================================================
+ * Skrip ini dipasang SEKALI di akun Gmail bersama. Setelah itu tidak perlu
+ * disentuh lagi. Semua pengaturan rutin (anggota, PIN, folder Drive kantor)
+ * dilakukan lewat halaman web (menu Admin).
+ *
+ * PASANG (sekali):
+ *  1. Buka script.google.com dengan akun Gmail bersama > Proyek baru.
+ *  2. Hapus isi Code.gs bawaan, tempel seluruh isi berkas ini, simpan.
+ *  3. Pilih fungsi "setup" di bilah atas > Jalankan. Setujui izin akses
+ *     (Lanjutan > Buka... > Izinkan).
+ *  4. Buka Eksekusi (Executions) / Log. Catat "PIN admin awal" yang tertulis.
+ *  5. Terapkan > Deployment baru > Jenis: Aplikasi web.
+ *       Jalankan sebagai: Saya (akun Gmail bersama)
+ *       Yang memiliki akses: Siapa saja
+ *     Salin "URL aplikasi web" (berakhiran /exec).
+ *  6. Tempel URL itu ke baris  const SCRIPT_URL = '...';  di index.html.
+ *
+ * PERBARUI KODE DI KEMUDIAN HARI: Terapkan > Kelola deployment > ikon pensil >
+ * Versi: Versi baru > Terapkan. URL tetap sama.
+ *
+ * LUPA PIN ADMIN: jalankan fungsi "resetAdminPin" lalu baca PIN baru di Log.
+ *
+ * Data: spreadsheet "IMO - Data" dan folder "IMO - Berkas" ada di Drive akun
+ * Gmail bersama. Jangan ubah isi sheet secara manual.
+ */
+
+const VERSI = '3.2';
+const SH_SET = 'Pengaturan';
+const SH_MEM = 'Anggota';
+const SH_BLN = 'Bulan';
+const SH_STA = 'Stasiun';
+const SH_PRO = 'Profil';
+const MEM_COLS = ['nipp', 'nama', 'jabatan', 'unit', 'daop', 'abbr', 'pinHash', 'aktif', 'folderId', 'sid', 'verif', 'admin'];
+const STA_COLS = ['sid', 'unit', 'daop', 'abbr', 'folderId', 'folderName'];
+const PRO_COLS = ['acc', 'nipp', 'sid', 'jabatan', 'folderId'];
+const UTAMA = 'UTAMA';   // stasiun utama (folder kantor = pengaturan folder kantor di menu admin)
+const TIPE = ['PAGI', 'SIANG', 'MALAM', 'LIBUR', 'REST', 'CUTI', 'LAINNYA'];
+const MAX_GAGAL = 5;
+const KUNCI_DETIK = 900;
+const TZ = 'Asia/Jakarta';
+
+/* ================= penyiapan ================= */
+
+function setup() {
+  const p = props_();
+  if (p.getProperty('SS_ID')) {
+    Logger.log('Sudah pernah disiapkan. Jika lupa PIN admin, jalankan resetAdminPin.');
+    return;
+  }
+  const root = DriveApp.createFolder('IMO - Berkas');
+  const ss = SpreadsheetApp.create('IMO - Data (jangan diubah manual)');
+  DriveApp.getFileById(ss.getId()).moveTo(root);
+
+  const set = ss.getSheets()[0];
+  set.setName(SH_SET);
+  set.appendRow(['kunci', 'nilai']);
+  ss.insertSheet(SH_MEM).appendRow(MEM_COLS);
+  ss.insertSheet(SH_BLN).appendRow(['nipp', 'bulan', 'data', 'diperbarui']);
+  ss.insertSheet(SH_STA).appendRow(STA_COLS);
+  ss.insertSheet(SH_PRO).appendRow(PRO_COLS);
+  ss.getSheets().forEach(function (sh) {
+    sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@');
+  });
+
+  p.setProperties({
+    SS_ID: ss.getId(),
+    ROOT_ID: root.getId(),
+    SECRET: Utilities.getUuid() + Utilities.getUuid(),
+    SALT: Utilities.getUuid()
+  });
+  const pin = randomPin_(8);
+  setSetting_('adminPinHash', hash_('ADMIN', pin));
+  setSetting_('adminPinBaru', '1');
+  Logger.log('Siap. PIN admin awal: ' + pin + '  (akan diminta diganti saat masuk Admin pertama kali)');
+  Logger.log('Folder: ' + root.getUrl());
+  Logger.log('Data: ' + ss.getUrl());
+}
+
+function resetAdminPin() {
+  const pin = randomPin_(8);
+  setSetting_('adminPinHash', hash_('ADMIN', pin));
+  setSetting_('adminPinBaru', '1');
+  Logger.log('PIN admin baru: ' + pin);
+}
+
+/* ================= pintu masuk ================= */
+
+function doGet() {
+  return json_({ ok: true, app: 'IMO', versi: VERSI, siap: !!props_().getProperty('SS_ID') });
+}
+
+function doPost(e) {
+  memo_ = {};
+  try {
+    const req = JSON.parse(e.postData.contents);
+    const fn = AKSI[req.action];
+    if (!fn) throw err_('aksi', 'Perintah tidak dikenal.');
+    if (!props_().getProperty('SS_ID')) throw err_('setup', 'Server belum disiapkan. Jalankan fungsi setup di Apps Script.');
+    const out = fn(req) || {};
+    out.ok = true;
+    return json_(out);
+  } catch (ex) {
+    if (ex && ex.kode) return json_({ ok: false, error: ex.kode, message: ex.message });
+    return json_({ ok: false, error: 'server', message: 'Kesalahan di server: ' + (ex && ex.message ? ex.message : ex) });
+  }
+}
+
+const AKSI = {
+  ping: function () { return { versi: VERSI }; },
+
+  login: function (req) {
+    const c = authMember_(req);
+    return loginResult_(findMember_(c.nipp), c.sid);
+  },
+
+  /* Pendaftaran terbuka: NIPP baru membuat akun sendiri. Belum diverifikasi admin,
+   * jadi hanya bisa Unduh (tidak bisa kirim ke Drive kantor) sampai admin memverifikasi. */
+  register: function (req) {
+    daftarLimit_();
+    const nipp = chkNipp_(req.nipp);
+    const nama = String(req.nama || '').trim().toUpperCase().slice(0, 80);
+    if (!nama) throw err_('data', 'Nama wajib diisi.');
+    const jabatan = String(req.jabatan || '').trim().toUpperCase().slice(0, 40);
+    const pin = checkPin_(req.pin);
+    return withLock_(function () {
+      if (findMember_(nipp)) throw err_('ada', 'NIPP ini sudah terdaftar. Silakan masuk dengan PIN-mu. Lupa PIN? Hubungi admin.');
+      const sid = resolveStation_(req.stasiun);
+      const st = stationInfo_(sid);
+      const m = { nipp: nipp, nama: nama, jabatan: jabatan, unit: st.unit, daop: st.daop, abbr: st.abbr,
+        pinHash: hash_(nipp, pin), aktif: '1', folderId: '', sid: sid === UTAMA ? '' : sid, verif: '0', _row: 0 };
+      saveMember_(m);
+      return loginResult_(m, '');
+    });
+  },
+
+  /* Daftar sebagai admin kantor sendiri. Hanya untuk stasiun yang belum punya anggota
+   * dan belum punya admin; selain itu admin utama yang menunjuk. */
+  registerAdmin: function (req) {
+    daftarLimit_();
+    const nipp = chkNipp_(req.nipp);
+    const nama = String(req.nama || '').trim().toUpperCase().slice(0, 80);
+    if (!nama) throw err_('data', 'Nama wajib diisi.');
+    const jabatan = String(req.jabatan || '').trim().toUpperCase().slice(0, 40);
+    const pin = checkPin_(req.pin);
+    return withLock_(function () {
+      if (findMember_(nipp)) throw err_('ada', 'NIPP ini sudah terdaftar. Minta admin utama menjadikanmu admin kantor.');
+      const sid = resolveStation_(req.stasiun);
+      if (sid === UTAMA || allCtx_(sid).length || readMembers_().some(function (m) { return m.sid === sid || m.admin === sid; }) ||
+          profiles_().some(function (p) { return p.sid === sid; })) {
+        throw err_('ada', 'Stasiun ini sudah punya anggota atau admin. Minta admin utama menunjukmu sebagai admin.');
+      }
+      const st = stationInfo_(sid);
+      const m = { nipp: nipp, nama: nama, jabatan: jabatan, unit: st.unit, daop: st.daop, abbr: st.abbr,
+        pinHash: hash_(nipp, pin), aktif: '1', folderId: '', sid: sid, verif: '1', admin: sid, _row: 0 };
+      saveMember_(m);
+      return loginResult_(m, '');
+    });
+  },
+
+  stasiunList: function () { return { stasiun: publicStations_() }; },
+
+  /* Tambah profil stasiun (wakilan): satu NIPP, satu PIN, data terpisah per stasiun. */
+  addProfile: function (req) {
+    const c = authMember_(req);
+    if (c.terbatas) throw err_('akses', 'Tidak bisa dilakukan saat admin kantor membantu mengisi.');
+    return withLock_(function () {
+      const m = findMember_(c.nipp);
+      const sid = resolveStation_(req.stasiun);
+      if (sid === (m.sid || UTAMA)) throw err_('ada', 'Itu sudah menjadi stasiun utamamu.');
+      if (findProfile_(m.nipp + '@' + sid)) throw err_('ada', 'Profil untuk stasiun ini sudah ada.');
+      const jab = String(req.jabatan || '').trim().toUpperCase().slice(0, 40) || m.jabatan;
+      saveRow_(SH_PRO, PRO_COLS, { acc: m.nipp + '@' + sid, nipp: m.nipp, sid: sid, jabatan: jab, folderId: '', _row: 0 });
+      return loginResult_(m, sid);
+    });
+  },
+
+  changePin: function (req) {
+    const m = authMember_(req);
+    if (m.terbatas) throw err_('akses', 'Tidak bisa dilakukan saat admin kantor membantu mengisi.');
+    const pin = checkPin_(req.newPin);
+    return withLock_(function () {
+      const fresh = findMember_(m.nipp);
+      fresh.pinHash = hash_(fresh.nipp, pin);
+      saveMember_(fresh);
+      return { token: token_(fresh.nipp, fresh.pinHash) };
+    });
+  },
+
+  getMonth: function (req) {
+    const m = authMember_(req);
+    const month = chkMonth_(req.month);
+    return { data: loadMonth_(m.acc, month).data };
+  },
+
+  setDays: function (req) {
+    const m = authMember_(req);
+    const month = chkMonth_(req.month);
+    const items = req.items || [];
+    if (items.length > 40) throw err_('data', 'Terlalu banyak perubahan sekaligus.');
+    return withLock_(function () {
+      const cur = loadMonth_(m.acc, month);
+      const D = cur.data;
+      items.forEach(function (it) {
+        const d = chkDay_(it.d);
+        const nd = it.day;
+        if (!nd || !nd.t) {
+          const old = D.days[d];
+          if (old) { trash_(old.s); trash_(old.g); }
+          delete D.days[d];
+          return;
+        }
+        if (TIPE.indexOf(nd.t) < 0) throw err_('data', 'Jenis dinas tidak dikenal.');
+        const day = D.days[d] || (D.days[d] = {});
+        day.t = nd.t;
+        day.lbl = String(nd.lbl || '').slice(0, 40);
+        if (nd.ref) day.ref = Number(nd.ref); else delete day.ref;
+        if (nd.gok === true) day.gok = true; else delete day.gok;
+      });
+      saveMonth_(cur);
+      return {};
+    });
+  },
+
+  setNote: function (req) {
+    const m = authMember_(req);
+    const month = chkMonth_(req.month);
+    const n = req.note || {};
+    const id = Number(n.id);
+    if (!(id > 0)) throw err_('data', 'Nomor halaman keterangan tidak sah.');
+    return withLock_(function () {
+      const cur = loadMonth_(m.acc, month);
+      const L = cur.data.notes;
+      let note = null;
+      for (let i = 0; i < L.length; i++) if (L[i].id === id) note = L[i];
+      if (!note) {
+        if (L.length >= 30) throw err_('data', 'Halaman keterangan sudah terlalu banyak.');
+        note = { id: id, title: '', text: '', img: '' };
+        L.push(note);
+      }
+      note.title = String(n.title || '').slice(0, 80);
+      note.text = String(n.text || '').slice(0, 600);
+      saveMonth_(cur);
+      return {};
+    });
+  },
+
+  delNote: function (req) {
+    const m = authMember_(req);
+    const month = chkMonth_(req.month);
+    const id = Number(req.id);
+    return withLock_(function () {
+      const cur = loadMonth_(m.acc, month);
+      const D = cur.data;
+      D.notes = D.notes.filter(function (n) {
+        if (n.id === id) { trash_(n.img); return false; }
+        return true;
+      });
+      Object.keys(D.days).forEach(function (k) { if (D.days[k].ref === id) delete D.days[k].ref; });
+      saveMonth_(cur);
+      return {};
+    });
+  },
+
+  putPhoto: function (req) {
+    const m = authMember_(req);
+    const month = chkMonth_(req.month);
+    const t = req.target || {};
+    const bytes = Utilities.base64Decode(String(req.data || ''));
+    if (!bytes.length) throw err_('data', 'Foto kosong.');
+    if (bytes.length > 9 * 1024 * 1024) throw err_('besar', 'Foto terlalu besar (maksimal 9 MB).');
+    return withLock_(function () {
+      const cur = loadMonth_(m.acc, month);
+      const D = cur.data;
+      let name, oldId, assign;
+      if (t.type === 'day') {
+        const d = chkDay_(t.d);
+        const day = D.days[d] || (D.days[d] = {});
+        if (t.k !== 's' && t.k !== 'g') throw err_('data', 'Jenis foto tidak dikenal.');
+        name = month + '-' + pad_(d) + '_' + (t.k === 's' ? 'serah-terima' : 'kegiatan') + '.jpg';
+        oldId = day[t.k];
+        assign = function (id) {
+          day[t.k] = id;
+          if (t.k === 'g') { day.gdate = req.gx ? String(req.gdate || '').slice(0, 10) : ''; day.gx = req.gx && day.gdate ? 1 : 0; delete day.gok; }
+        };
+      } else if (t.type === 'file') {
+        if (t.k !== 'card' && t.k !== 'absen') throw err_('data', 'Jenis berkas tidak dikenal.');
+        name = (t.k === 'card' ? 'smartcard' : 'absensi') + '-' + month + '.jpg';
+        oldId = D.files[t.k];
+        assign = function (id) { D.files[t.k] = id; };
+      } else if (t.type === 'note') {
+        const nid = Number(t.id);
+        let note = null;
+        D.notes.forEach(function (n) { if (n.id === nid) note = n; });
+        if (!note) throw err_('data', 'Halaman keterangan belum ada di server. Coba lagi sebentar.');
+        name = month + '-keterangan-' + nid + '.jpg';
+        oldId = note.img;
+        assign = function (id) { note.img = id; };
+      } else {
+        throw err_('data', 'Tujuan foto tidak dikenal.');
+      }
+      const folder = monthFolder_(m, month);
+      const f = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+      f.setDescription(m.acc);
+      assign(f.getId());
+      saveMonth_(cur);
+      if (oldId) trash_(oldId);
+      return { fileId: f.getId() };
+    });
+  },
+
+  delPhoto: function (req) {
+    const m = authMember_(req);
+    const month = chkMonth_(req.month);
+    const t = req.target || {};
+    return withLock_(function () {
+      const cur = loadMonth_(m.acc, month);
+      const D = cur.data;
+      let old = '';
+      if (t.type === 'day') {
+        const day = D.days[chkDay_(t.d)];
+        if (day && (t.k === 's' || t.k === 'g')) {
+          old = day[t.k]; delete day[t.k];
+          if (t.k === 'g') { delete day.gdate; delete day.gx; delete day.gok; }
+        }
+      } else if (t.type === 'file') {
+        old = D.files[t.k]; delete D.files[t.k];
+      } else if (t.type === 'note') {
+        D.notes.forEach(function (n) { if (n.id === Number(t.id)) { old = n.img; n.img = ''; } });
+      }
+      saveMonth_(cur);
+      if (old) trash_(old);
+      return {};
+    });
+  },
+
+  getPhoto: function (req) {
+    const m = authMember_(req);
+    let f;
+    try { f = DriveApp.getFileById(String(req.id || '')); } catch (e) { throw err_('foto', 'Foto tidak ditemukan.'); }
+    if (f.getDescription() !== m.acc) throw err_('akses', 'Foto ini bukan milik akun Anda.');
+    const b = f.getBlob();
+    return { mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+  },
+
+  sendOffice: function (req) {
+    const m = authMember_(req);
+    const officeId = m.officeId;
+    if (!officeId) throw err_('kantor', m.verif ? 'Stasiun ini belum punya folder Drive kantor. Unduh PDF lalu kirim sendiri.' : 'Akunmu belum diverifikasi admin, jadi PDF belum bisa dikirim lewat sini. Unduh PDF lalu kirim sendiri.');
+    const uid = String(req.uploadId || '').replace(/[^\w-]/g, '').slice(0, 40);
+    const idx = Number(req.idx), total = Number(req.total);
+    if (!uid || !(total >= 1 && total <= 60) || !(idx >= 0 && idx < total)) throw err_('data', 'Data pengiriman tidak sah.');
+    const tmp = tmpFolder_();
+    if (idx === 0) cleanTmp_(tmp);
+    tmp.createFile(uid + '_' + pad_(idx), String(req.chunk || ''), 'text/plain');
+    if (idx < total - 1) return { done: false };
+
+    const parts = [];
+    for (let i = 0; i < total; i++) {
+      const it = tmp.getFilesByName(uid + '_' + pad_(i));
+      if (!it.hasNext()) throw err_('potong', 'Ada bagian berkas yang hilang. Kirim ulang.');
+      parts.push(it.next().getBlob().getDataAsString());
+    }
+    const bytes = Utilities.base64Decode(parts.join(''));
+    const name = String(req.name || 'IMO.pdf').replace(/[\\/:*?"<>|]/g, '').slice(0, 120);
+    let folder;
+    try { folder = DriveApp.getFolderById(officeId); } catch (e) { throw err_('kantor', 'Folder Drive kantor tidak bisa dibuka. Minta admin memeriksa pengaturannya.'); }
+    const old = folder.getFilesByName(name);
+    while (old.hasNext()) old.next().setTrashed(true);
+    const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
+    for (let i = 0; i < total; i++) {
+      const it = tmp.getFilesByName(uid + '_' + pad_(i));
+      while (it.hasNext()) it.next().setTrashed(true);
+    }
+    if (/^20\d\d-(0[1-9]|1[0-2])$/.test(String(req.month || ''))) {
+      withLock_(function () {
+        const cur = loadMonth_(m.acc, String(req.month));
+        cur.data.pdf = { id: file.getId(), url: file.getUrl(), name: name, at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') };
+        saveMonth_(cur);
+      });
+    }
+    return { done: true, url: file.getUrl(), name: name };
+  },
+
+  /* ----- admin ----- */
+
+  adminLogin: function (req) {
+    const A = authAdmin_(req);
+    return {
+      utama: A.utama,
+      sid: A.sid,
+      token: A.utama ? adminToken_(getSetting_('adminPinHash')) : stationToken_(A.m),
+      mustChange: A.utama && getSetting_('adminPinBaru') === '1',
+      officeName: A.utama ? getSetting_('officeFolderName') : '',
+      members: membersFor_(A),
+      stasiun: stationsFor_(A)
+    };
+  },
+
+  adminSaveMember: function (req) {
+    const A = authAdmin_(req);
+    const x = req.member || {};
+    const nipp = chkNipp_(x.nipp);
+    const nama = String(x.nama || '').trim().toUpperCase();
+    if (!nama) throw err_('data', 'Nama wajib diisi.');
+    return withLock_(function () {
+      let m = findMember_(nipp);
+      const baru = !m;
+      if (baru) {
+        m = { nipp: nipp, nama: '', jabatan: '', unit: '', daop: '', abbr: '', pinHash: '', aktif: '1', folderId: '',
+          sid: A.utama || A.sid === UTAMA ? '' : A.sid, verif: '1', admin: '' };
+        m._row = 0;
+      }
+      const self = !A.utama && m.nipp === A.m.nipp;
+      if (!A.utama && !baru) {
+        if ((m.sid || UTAMA) !== A.sid) throw err_('akses', 'NIPP ini terdaftar di stasiun lain.');
+        if (m.admin && !self) throw err_('akses', 'Data sesama admin hanya bisa diubah admin utama.');
+      }
+      m.nama = nama;
+      m.jabatan = String(x.jabatan || '').trim().toUpperCase().slice(0, 40);
+      m.unit = String(x.unit || '').trim().toUpperCase().slice(0, 80);
+      m.daop = String(x.daop || '').trim().toUpperCase().slice(0, 40);
+      m.abbr = String(x.abbr || '').trim().toUpperCase().slice(0, 30);
+      if (!A.utama && A.sid !== UTAMA) { const st = findStation_(A.sid); m.unit = st.unit; m.daop = st.daop; m.abbr = st.abbr; }
+      if (!self) {   // admin kantor tidak bisa menonaktifkan atau mencabut dirinya sendiri
+        m.aktif = x.aktif === false ? '0' : '1';
+        m.verif = x.verif === false ? '0' : '1';
+        if (x.admin !== undefined) m.admin = x.admin ? (m.sid || UTAMA) : '';
+      }
+      if (x.pin) m.pinHash = hash_(nipp, checkPin_(x.pin));
+      else if (baru) throw err_('data', 'PIN wajib diisi untuk anggota baru.');
+      saveMember_(m);
+      return { members: membersFor_(A), token: self ? stationToken_(m) : undefined };
+    });
+  },
+
+  adminSetOffice: function (req) {
+    needUtama_(authAdmin_(req));
+    const f = cekFolder_(req.url);
+    setSetting_('officeFolderId', f.id);
+    setSetting_('officeFolderName', f.name);
+    return { officeName: f.name };
+  },
+
+  adminSaveStation: function (req) {
+    const A = authAdmin_(req);
+    const x = req.stasiun || {};
+    if (!A.utama && (A.sid === UTAMA || x.sid !== A.sid)) throw err_('akses', 'Admin kantor hanya bisa mengubah stasiunnya sendiri.');
+    return withLock_(function () {
+      const abbr = String(x.abbr || '').trim().toUpperCase().slice(0, 30);
+      if (!abbr) throw err_('data', 'Singkatan stasiun wajib diisi.');
+      let st = x.sid && x.sid !== UTAMA ? findStation_(String(x.sid)) : null;
+      const dobel = abbr === String(utamaInfo_().abbr).toUpperCase() ||
+        stations_().some(function (s) { return String(s.abbr).toUpperCase() === abbr && (!st || s.sid !== st.sid); });
+      if (dobel) throw err_('ada', 'Singkatan itu sudah dipakai stasiun lain.');
+      if (!st) { st = { sid: nextSid_(), unit: '', daop: '', abbr: '', folderId: '', folderName: '', _row: 0 }; }
+      st.unit = String(x.unit || '').trim().toUpperCase().slice(0, 80);
+      st.daop = String(x.daop || '').trim().toUpperCase().slice(0, 40);
+      st.abbr = abbr;
+      saveRow_(SH_STA, STA_COLS, st);
+      return { stasiun: stationsFor_(A) };
+    });
+  },
+
+  /* Folder Drive kantor per stasiun (boleh dikosongkan = hanya unduh). */
+  adminSetStationOffice: function (req) {
+    const A = authAdmin_(req);
+    const sid = String(req.sid || '');
+    if (!A.utama && sid !== A.sid) throw err_('akses', 'Admin kantor hanya bisa mengatur foldernya sendiri.');
+    if (sid === UTAMA) {
+      if (!String(req.url || '').trim()) { setSetting_('officeFolderId', ''); setSetting_('officeFolderName', ''); return { stasiun: stationsFor_(A) }; }
+      const f0 = cekFolder_(req.url); setSetting_('officeFolderId', f0.id); setSetting_('officeFolderName', f0.name);
+      return { stasiun: stationsFor_(A), officeName: f0.name };
+    }
+    return withLock_(function () {
+      const st = findStation_(sid);
+      if (!st) throw err_('data', 'Stasiun tidak ditemukan.');
+      if (!String(req.url || '').trim()) { st.folderId = ''; st.folderName = ''; }
+      else {
+        const id = parseFolderId_(req.url);
+        if (!A.utama && (id === props_().getProperty('ROOT_ID') || id === getSetting_('officeFolderId') ||
+            stations_().some(function (s) { return s.sid !== sid && s.folderId === id; }))) {
+          throw err_('folder', 'Folder itu sudah dipakai. Gunakan folder milik kantormu sendiri.');
+        }
+        const f = cekFolder_(req.url); st.folderId = f.id; st.folderName = f.name;
+      }
+      saveRow_(SH_STA, STA_COLS, st);
+      return { stasiun: stationsFor_(A) };
+    });
+  },
+
+  /* Roster: tempel dari Excel. apply=false -> hanya pratinjau, apply=true -> simpan. */
+  adminRoster: function (req) {
+    const A = authAdmin_(req);
+    const scope = A.utama ? UTAMA : A.sid;
+    const month = chkMonth_(req.month);
+    const apply = req.apply === true;
+    const overwrite = req.overwrite === true;
+    const rows = req.rows || [];
+    if (!rows.length) throw err_('data', 'Tidak ada baris roster.');
+    if (rows.length > 300) throw err_('data', 'Baris roster terlalu banyak.');
+    const nd = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+    const gab = gabungRoster_(rows, nd);
+    const mem = {};
+    allCtx_(scope).forEach(function (c) { (mem[c.nipp] = mem[c.nipp] || []).push(c); });
+    const nonaktifSet = {};
+    readMembers_().forEach(function (m) { if (m.aktif === '0' && (A.utama || (m.sid || UTAMA) === A.sid)) nonaktifSet[m.nipp] = m.nama; });
+    const out = [], belum = [], nonaktif = [];
+    const total = { baru: 0, ubah: 0, sama: 0, manual: 0, foto: 0 };
+
+    function olah(g) {
+      const list = mem[g.nipp];
+      if (nonaktifSet[g.nipp] !== undefined) { nonaktif.push({ nipp: g.nipp, nama: nonaktifSet[g.nipp] }); return; }
+      if (!list) { belum.push({ nipp: g.nipp, nama: g.nama, jabatan: g.jabatan }); return; }
+      list.forEach(function (m) { olahSatu(g, m); });
+    }
+    function olahSatu(g, m) {
+      const cur = loadMonth_(m.acc, month);
+      const D = cur.data;
+      const r = { nipp: m.nipp, nama: m.nama, jabatan: m.jabatan, baru: 0, ubah: 0, sama: 0, manual: 0, foto: 0, cells: [] };
+      let dirty = false;
+      for (let d = 1; d <= nd; d++) {
+        const kode = g.codes[d - 1] || '';
+        const pk = petaKode_(kode);
+        if (!pk) { r.cells.push({ c: '', t: '', s: '' }); continue; }
+        const old = D.days[d];
+        let st;
+        if (!old || !old.t) {
+          st = 'baru';
+          if (apply) { D.days[d] = { t: pk.t, lbl: pk.lbl, rc: kode, rt: pk.t, rl: pk.lbl }; dirty = true; }
+        } else {
+          const samaTipe = old.t === pk.t;
+          const mengikuti = old.rt !== undefined && old.t === old.rt;
+          if (samaTipe) {
+            st = 'sama';
+            if (apply && (old.rc !== kode || old.rt !== pk.t || old.rl !== pk.lbl)) { old.rc = kode; old.rt = pk.t; old.rl = pk.lbl; dirty = true; }
+          } else if (mengikuti || overwrite) {
+            st = 'ubah';
+            if (old.s || old.g) r.foto++;
+            if (apply) { old.t = pk.t; old.lbl = pk.lbl; old.rc = kode; old.rt = pk.t; old.rl = pk.lbl; delete old.gok; dirty = true; }
+          } else {
+            st = 'manual';
+            if (apply && (old.rc !== kode || old.rt !== pk.t || old.rl !== pk.lbl)) { old.rc = kode; old.rt = pk.t; old.rl = pk.lbl; dirty = true; }
+          }
+        }
+        r[st]++;
+        r.cells.push({ c: kode, t: pk.t, s: st });
+      }
+      if (apply && dirty) saveMonth_(cur);
+      Object.keys(total).forEach(function (k) { total[k] += r[k]; });
+      out.push(r);
+    }
+
+    if (apply) withLock_(function () { gab.forEach(olah); });
+    else gab.forEach(olah);
+    return { month: month, hari: nd, diterapkan: apply, anggota: out, belum: belum, nonaktif: nonaktif, total: total };
+  },
+
+  /* Daftar kelengkapan semua anggota aktif untuk satu bulan. */
+  adminStatus: function (req) {
+    const A = authAdmin_(req);
+    const month = chkMonth_(req.month);
+    const nd = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+    const all = loadMonthsAll_(month);
+    const out = allCtx_(A.utama ? '' : A.sid).map(function (c) {
+      return statusAnggota_(c, all[c.acc] || normMonth_(null), month, nd);
+    });
+    return { month: month, hari: nd, anggota: out };
+  },
+
+  /* Admin membantu mengisi: mengembalikan sesi anggota (seperti login). */
+  adminImpersonate: function (req) {
+    const A = authAdmin_(req);
+    const m = findMember_(String(req.nipp || '').trim());
+    if (!m || m.aktif === '0') throw err_('data', 'Anggota tidak ditemukan atau nonaktif.');
+    if (A.utama) return loginResult_(m, String(req.sid || ''));
+    const c = ctxOf_(m, A.sid);   // gagal bila anggota tidak ada di stasiun admin
+    const out = loginResult_(m, A.sid);
+    out.token = helpToken_(A.m, m);
+    out.profiles = out.profiles.filter(function (p) { return p.sid === c.sid; });
+    out.terbatas = true;
+    return out;
+  },
+
+  /* Unduh PDF yang sudah dikirim anggota, per potongan (base64). */
+  adminGetPdf: function (req) {
+    const A = authAdmin_(req);
+    const month = chkMonth_(req.month);
+    const mm = findMember_(String(req.nipp || '').trim());
+    if (!mm) throw err_('data', 'Anggota tidak ditemukan.');
+    const info = loadMonth_(ctxOf_(mm, A.utama ? String(req.sid || '') : A.sid).acc, month).data.pdf;
+    if (!info || !info.id) throw err_('data', 'Anggota ini belum mengirim PDF bulan ini.');
+    let bytes;
+    try { bytes = DriveApp.getFileById(info.id).getBlob().getBytes(); } catch (e) { throw err_('data', 'Berkas PDF tidak ditemukan di Drive (mungkin sudah dihapus).'); }
+    const CH = 3000000, total = Math.max(1, Math.ceil(bytes.length / CH));
+    const part = Number(req.part || 0);
+    if (!(part >= 0 && part < total)) throw err_('data', 'Bagian berkas tidak sah.');
+    return { part: part, total: total, name: info.name, data: Utilities.base64Encode(bytes.slice(part * CH, (part + 1) * CH)) };
+  },
+
+  adminChangePin: function (req) {
+    needUtama_(authAdmin_(req));
+    const pin = checkPin_(req.newPin);
+    const h = hash_('ADMIN', pin);
+    setSetting_('adminPinHash', h);
+    setSetting_('adminPinBaru', '0');
+    return { token: adminToken_(h) };
+  }
+};
+
+/* ================= pembantu ================= */
+
+/* ----- status kelengkapan ----- */
+function loadMonthsAll_(month) {
+  const v = sheet_(SH_BLN).getDataRange().getValues(), out = {};
+  for (let i = 1; i < v.length; i++) {
+    if (monthCell_(v[i][1]) !== month) continue;
+    let d = null;
+    try { d = JSON.parse(String(v[i][2])); } catch (e) { d = null; }
+    out[String(v[i][0])] = normMonth_(d);
+  }
+  return out;
+}
+function statusAnggota_(m, D, month, nd) {
+  let isi = 0, dinas = 0, lengkap = 0, tgl = 0, bukti = 0;
+  const noteImg = {};
+  D.notes.forEach(function (n) { noteImg[n.id] = !!n.img; });
+  for (let d = 1; d <= nd; d++) {
+    const o = D.days[d];
+    if (!o || !o.t) continue;
+    isi++;
+    if (o.t === 'PAGI' || o.t === 'SIANG' || o.t === 'MALAM') {
+      dinas++;
+      if (o.s && o.g) {
+        lengkap++;
+        if (o.gdate && o.gx && !o.gok) {
+          const diff = Math.round((Date.parse(o.gdate + 'T00:00:00Z') - Date.parse(month + '-' + pad_(d) + 'T00:00:00Z')) / 864e5);
+          if (!(diff === 0 || (o.t === 'MALAM' && diff === 1))) tgl++;
+        }
+      }
+    } else if (o.t === 'CUTI' || o.t === 'LAINNYA') {
+      const ref = o.ref != null ? o.ref : (D.notes[0] ? D.notes[0].id : null);
+      if (!(ref != null && noteImg[ref])) bukti++;
+    }
+  }
+  const noteKosong = D.notes.filter(function (n) { return !n.img; }).length;
+  const kartu = !!D.files.card, absen = !!D.files.absen;
+  return {
+    nipp: m.nipp, acc: m.acc, sid: m.sid, stasiun: m.abbr, nama: m.nama, jabatan: m.jabatan,
+    hari: nd, isi: isi, dinas: dinas, lengkap: lengkap, tgl: tgl, bukti: bukti,
+    kartu: kartu, absen: absen, catatan: D.notes.length, catatanKosong: noteKosong,
+    siap: isi === nd && lengkap === dinas && tgl === 0 && bukti === 0 && kartu && absen && noteKosong === 0,
+    pdf: D.pdf ? { at: D.pdf.at, name: D.pdf.name } : null
+  };
+}
+
+/* ----- roster ----- */
+const KODE_LABEL = /^(PRS|PLR|PPKA|CPRS|CPLR|ADM)$/;
+
+/* Terjemahkan kode roster ke jenis dinas aplikasi. Kosong = tidak diubah. */
+function petaKode_(raw) {
+  const c = String(raw == null ? '' : raw).toUpperCase().replace(/\s+/g, '');
+  if (!c) return null;
+  if (c === 'L' || c === 'LIBUR') return { t: 'LIBUR', lbl: '' };
+  if (c === 'R' || c === 'REST') return { t: 'REST', lbl: '' };
+  if (c === 'CT' || c === 'CUTI') return { t: 'CUTI', lbl: '' };
+  const m = c.match(/^(\d{1,2})A?$/);
+  if (m) {
+    const n = Number(m[1]);
+    if (n >= 6 && n <= 23) return { t: ['PAGI', 'SIANG', 'MALAM'][(n - 6) % 3], lbl: '' };
+    return { t: 'LAINNYA', lbl: '' };
+  }
+  if (c === 'JR') return { t: 'LAINNYA', lbl: 'WAKILAN BWI' };
+  if (c === 'O.50') return { t: 'LAINNYA', lbl: 'SISWA O.50' };
+  if (KODE_LABEL.test(c)) return { t: 'LAINNYA', lbl: 'DINAS WAKILAN ' + c };
+  return { t: 'LAINNYA', lbl: '' };
+}
+
+/* Satu NIPP bisa muncul di beberapa baris (misalnya PRS dan PLR). Tiap hari
+ * dipilih kode nyata (angka, L, CT, ...) dibanding tulisan penunjuk (PRS/PLR). */
+function gabungRoster_(rows, nd) {
+  const order = [], by = {};
+  rows.forEach(function (r) {
+    const nipp = String(r.nipp || '').trim();
+    if (!/^[A-Za-z0-9]{3,20}$/.test(nipp)) return;
+    if (!by[nipp]) { by[nipp] = { nipp: nipp, nama: String(r.nama || '').slice(0, 80), jabatan: String(r.jabatan || '').slice(0, 40), list: [] }; order.push(nipp); }
+    const codes = (r.codes || []).slice(0, 31).map(function (c) { return String(c == null ? '' : c).trim().toUpperCase().slice(0, 12); });
+    by[nipp].list.push(codes);
+  });
+  return order.map(function (nipp) {
+    const g = by[nipp], codes = [];
+    for (let d = 0; d < nd; d++) {
+      let pilih = '';
+      for (let i = 0; i < g.list.length; i++) {
+        const c = g.list[i][d] || '';
+        if (!c) continue;
+        if (!KODE_LABEL.test(c)) { pilih = c; break; }
+        if (!pilih) pilih = c;
+      }
+      codes.push(pilih);
+    }
+    return { nipp: nipp, nama: g.nama, jabatan: g.jabatan, codes: codes };
+  });
+}
+
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+function err_(kode, msg) { const e = new Error(msg); e.kode = kode; return e; }
+function props_() { return PropertiesService.getScriptProperties(); }
+function ss_() { return SpreadsheetApp.openById(props_().getProperty('SS_ID')); }
+function sheet_(n) {
+  const ss = ss_();
+  let sh = ss.getSheetByName(n);
+  if (!sh) {   // sheet baru pada versi 3 dibuat otomatis untuk deployment lama
+    const cols = n === SH_STA ? STA_COLS : n === SH_PRO ? PRO_COLS : null;
+    if (!cols) return null;
+    sh = ss.insertSheet(n);
+    sh.appendRow(cols);
+    sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@');
+  }
+  return sh;
+}
+let memo_ = {};
+function pad_(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+function randomPin_(n) { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 10); return s; }
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function chkMonth_(s) {
+  s = String(s || '');
+  if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(s)) throw err_('data', 'Bulan tidak sah.');
+  return s;
+}
+function chkDay_(d) {
+  d = Number(d);
+  if (!(d >= 1 && d <= 31)) throw err_('data', 'Tanggal tidak sah.');
+  return d;
+}
+function checkPin_(p) {
+  p = String(p || '');
+  if (p.length < 6 || p.length > 30) throw err_('pin', 'PIN minimal 6 karakter.');
+  return p;
+}
+
+function hash_(key, pin) {
+  const raw = props_().getProperty('SALT') + '|' + key + '|' + pin;
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw));
+}
+function token_(nipp, pinHash) {
+  const raw = props_().getProperty('SECRET') + '|tok|' + nipp + '|' + pinHash;
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw));
+}
+function adminToken_(pinHash) { return token_('ADMIN', pinHash); }
+
+/* percobaan masuk dibatasi */
+function gagal_(k) { return Number(CacheService.getScriptCache().get('gagal:' + k) || 0); }
+function cekKunci_(k) {
+  if (gagal_(k) >= MAX_GAGAL) throw err_('terkunci', 'Terlalu banyak percobaan salah. Coba lagi 15 menit lagi.');
+}
+function tambahGagal_(k) { CacheService.getScriptCache().put('gagal:' + k, String(gagal_(k) + 1), KUNCI_DETIK); }
+function hapusGagal_(k) { CacheService.getScriptCache().remove('gagal:' + k); }
+
+/* ----- stasiun dan profil (satu NIPP, satu PIN, banyak stasiun) ----- */
+function readTable_(name, cols) {
+  const v = sheet_(name).getDataRange().getValues(), out = [];
+  for (let i = 1; i < v.length; i++) {
+    const o = { _row: i + 1 };
+    cols.forEach(function (c, j) { o[c] = v[i][j] == null ? '' : String(v[i][j]); });
+    if (o[cols[0]]) out.push(o);
+  }
+  return out;
+}
+function saveRow_(name, cols, o) {
+  const sh = sheet_(name);
+  const row = o._row || sh.getLastRow() + 1;
+  const rg = sh.getRange(row, 1, 1, cols.length);
+  rg.setNumberFormat('@');
+  rg.setValues([cols.map(function (c) { return o[c] == null ? '' : String(o[c]); })]);
+  o._row = row;
+  memo_ = {};
+}
+function stations_() { return memo_.sta || (memo_.sta = readTable_(SH_STA, STA_COLS)); }
+function profiles_() { return memo_.pro || (memo_.pro = readTable_(SH_PRO, PRO_COLS)); }
+function findStation_(sid) { const L = stations_(); for (let i = 0; i < L.length; i++) if (L[i].sid === sid) return L[i]; return null; }
+function findProfile_(acc) { const L = profiles_(); for (let i = 0; i < L.length; i++) if (L[i].acc === acc) return L[i]; return null; }
+function nextSid_() {
+  let n = 0;
+  stations_().forEach(function (x) { const k = Number(String(x.sid).replace(/^S/, '')); if (k > n) n = k; });
+  return 'S' + (n + 1);
+}
+function utamaInfo_() {
+  const L = readMembers_();
+  for (let i = 0; i < L.length; i++) if (!L[i].sid) return { unit: L[i].unit, daop: L[i].daop, abbr: L[i].abbr };
+  return { unit: '', daop: '', abbr: 'STASIUN UTAMA' };
+}
+function stationInfo_(sid) {
+  if (sid === UTAMA) { const u = utamaInfo_(); return { sid: UTAMA, unit: u.unit, daop: u.daop, abbr: u.abbr, folderId: getSetting_('officeFolderId'), folderName: getSetting_('officeFolderName') }; }
+  return findStation_(sid);
+}
+function publicStations_() {
+  const out = [];
+  const u = utamaInfo_();
+  out.push({ sid: UTAMA, abbr: u.abbr, unit: u.unit, daop: u.daop });
+  stations_().forEach(function (x) { out.push({ sid: x.sid, abbr: x.abbr, unit: x.unit, daop: x.daop }); });
+  return out;
+}
+function adminStations_() {
+  const out = [];
+  const u = stationInfo_(UTAMA);
+  out.push({ sid: UTAMA, abbr: u.abbr, unit: u.unit, daop: u.daop, folder: u.folderName || '', utama: true });
+  stations_().forEach(function (x) { out.push({ sid: x.sid, abbr: x.abbr, unit: x.unit, daop: x.daop, folder: x.folderName || '' }); });
+  return out;
+}
+/* {sid} stasiun yang ada, atau {baru:{unit,daop,abbr}} dibuat (singkatan sama = pakai yang ada). Panggil di dalam withLock_. */
+function resolveStation_(x) {
+  x = x || {};
+  if (x.sid) {
+    const sid = String(x.sid);
+    if (sid !== UTAMA && !findStation_(sid)) throw err_('data', 'Stasiun tidak dikenal.');
+    return sid;
+  }
+  const b = x.baru || {};
+  const abbr = String(b.abbr || '').trim().toUpperCase().slice(0, 30);
+  if (!abbr) throw err_('data', 'Pilih stasiun, atau isi singkatan stasiun baru.');
+  if (abbr === String(utamaInfo_().abbr).toUpperCase()) return UTAMA;
+  const L = stations_();
+  for (let i = 0; i < L.length; i++) if (String(L[i].abbr).toUpperCase() === abbr) return L[i].sid;
+  const st = { sid: nextSid_(), unit: String(b.unit || '').trim().toUpperCase().slice(0, 80), daop: String(b.daop || '').trim().toUpperCase().slice(0, 40), abbr: abbr, folderId: '', folderName: '', _row: 0 };
+  saveRow_(SH_STA, STA_COLS, st);
+  return st.sid;
+}
+/* konteks akun: satu orang + satu stasiun (acc = kunci data bulanan dan foto) */
+function ctxOf_(m, sid) {
+  const home = m.sid || UTAMA;
+  sid = String(sid || '') || home;
+  const verif = m.verif !== '0';
+  const base = { nipp: m.nipp, nama: m.nama, pinHash: m.pinHash, aktif: m.aktif, verif: verif };
+  if (sid === home) {
+    const st = home === UTAMA ? null : findStation_(home);
+    return Object.assign(base, {
+      acc: m.nipp, sid: home, jabatan: m.jabatan, home: true, store: 'mem', folderId: m.folderId,
+      unit: st ? st.unit : m.unit, daop: st ? st.daop : m.daop, abbr: st ? st.abbr : m.abbr,
+      officeId: officeOf_(home, verif)
+    });
+  }
+  const p = findProfile_(m.nipp + '@' + sid), st2 = stationInfo_(sid);
+  if (!p || !st2) throw err_('data', 'Profil stasiun tidak ditemukan.');
+  return Object.assign(base, {
+    acc: p.acc, sid: sid, jabatan: p.jabatan, home: false, store: 'pro', folderId: p.folderId,
+    unit: st2.unit, daop: st2.daop, abbr: st2.abbr, officeId: officeOf_(sid, verif)
+  });
+}
+function officeOf_(sid, verif) {
+  if (!verif) return '';
+  if (sid === UTAMA) return getSetting_('officeFolderId');
+  const st = findStation_(sid);
+  return st ? st.folderId : '';
+}
+function profilesOf_(m) {
+  const out = [ctxOf_(m, '')];
+  profiles_().forEach(function (p) { if (p.nipp === m.nipp) out.push(ctxOf_(m, p.sid)); });
+  return out.map(function (c) { return { sid: c.sid, abbr: c.abbr, jabatan: c.jabatan, kantor: !!c.officeId, home: !!c.home }; });
+}
+function loginResult_(m, sid) {
+  const c = ctxOf_(m, sid);
+  return { profile: profile_(c), token: token_(m.nipp, m.pinHash), kantor: !!c.officeId, profiles: profilesOf_(m), stasiun: publicStations_() };
+}
+function allCtx_(sidFilter) {
+  const out = [], by = {};
+  const members = readMembers_();
+  members.forEach(function (m) { by[m.nipp] = m; });
+  members.forEach(function (m) {
+    if (m.aktif === '0') return;
+    const c = ctxOf_(m, '');
+    if (!sidFilter || c.sid === sidFilter) out.push(c);
+  });
+  profiles_().forEach(function (p) {
+    const m = by[p.nipp];
+    if (!m || m.aktif === '0') return;
+    if (sidFilter && p.sid !== sidFilter) return;
+    out.push(ctxOf_(m, p.sid));
+  });
+  return out;
+}
+function chkNipp_(v) {
+  const n = String(v || '').trim();
+  if (!/^[A-Za-z0-9]{3,20}$/.test(n)) throw err_('data', 'NIPP harus 3-20 huruf/angka.');
+  return n;
+}
+function daftarLimit_() {
+  const c = CacheService.getScriptCache(), n = Number(c.get('daftar') || 0);
+  if (n >= 60) throw err_('batas', 'Terlalu banyak pendaftaran baru dalam beberapa jam terakhir. Coba lagi nanti.');
+  c.put('daftar', String(n + 1), 21600);
+}
+function cekFolder_(url) {
+  const id = parseFolderId_(url);
+  if (!id) throw err_('folder', 'Alamat folder tidak dikenali. Tempel alamat folder Drive (mengandung /folders/...).');
+  let f;
+  try { f = DriveApp.getFolderById(id); } catch (e) { throw err_('folder', 'Folder tidak ditemukan atau belum dibagikan ke akun Gmail bersama.'); }
+  try {
+    const t = f.createFile('uji-akses.txt', 'ok', 'text/plain');
+    t.setTrashed(true);
+  } catch (e) {
+    throw err_('folder', 'Akun Gmail bersama hanya bisa melihat folder itu. Minta pemilik folder memberi akses Editor.');
+  }
+  return { id: id, name: f.getName() };
+}
+
+/* ----- anggota ----- */
+function readMembers_() {
+  const v = sheet_(SH_MEM).getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < v.length; i++) {
+    const o = { _row: i + 1 };
+    MEM_COLS.forEach(function (c, j) { o[c] = v[i][j] == null ? '' : String(v[i][j]); });
+    if (o.nipp) out.push(o);
+  }
+  return out;
+}
+function findMember_(nipp) {
+  const L = readMembers_();
+  for (let i = 0; i < L.length; i++) if (L[i].nipp === String(nipp)) return L[i];
+  return null;
+}
+function saveMember_(m) {
+  const sh = sheet_(SH_MEM);
+  const row = m._row || sh.getLastRow() + 1;
+  const rg = sh.getRange(row, 1, 1, MEM_COLS.length);
+  rg.setNumberFormat('@');
+  sh.getRange(1, MEM_COLS.length).setValue('admin');
+  rg.setValues([MEM_COLS.map(function (c) { return m[c] == null ? '' : String(m[c]); })]);
+  m._row = row;
+  memo_ = {};
+}
+function profile_(c) { return { nipp: c.nipp, nama: c.nama, jabatan: c.jabatan, unit: c.unit, daop: c.daop, abbr: c.abbr, sid: c.sid }; }
+function adminView_(m) {
+  return { nipp: m.nipp, nama: m.nama, jabatan: m.jabatan, unit: m.unit, daop: m.daop, abbr: m.abbr,
+    aktif: m.aktif !== '0', sid: m.sid || UTAMA, verif: m.verif !== '0', admin: !!m.admin };
+}
+
+function authMember_(req) {
+  const nipp = String(req.nipp || '').trim();
+  if (!nipp) throw err_('auth', 'NIPP belum diisi.');
+  cekKunci_('m' + nipp);
+  const m = findMember_(nipp);
+  let ok = false, batasSid = '';
+  if (m && m.aktif !== '0' && m.pinHash) {
+    const t = String(req.token || '');
+    if (t.indexOf('H:') === 0) {   // sesi "bantu isi" milik admin kantor: hanya satu stasiun
+      const a = findMember_(t.split(':')[1]);
+      if (a && a.aktif !== '0' && a.admin && t === helpToken_(a, m)) { ok = true; batasSid = a.admin; }
+    } else if (t) ok = t === token_(m.nipp, m.pinHash);
+    else if (req.pin) ok = hash_(m.nipp, String(req.pin)) === m.pinHash;
+  }
+  if (!ok) { tambahGagal_('m' + nipp); throw err_('auth', 'NIPP atau PIN salah.'); }
+  hapusGagal_('m' + nipp);
+  const c = ctxOf_(m, req.sid);
+  if (batasSid) {
+    if (c.sid !== batasSid) throw err_('akses', 'Admin kantor hanya bisa membuka data stasiunnya sendiri.');
+    c.terbatas = true;
+  }
+  return c;
+}
+/* Admin utama: PIN admin. Admin kantor: NIPP + PIN miliknya, atau token "A:nipp:...". */
+function authAdmin_(req) {
+  const t = String(req.token || '');
+  const nipp = t.indexOf('A:') === 0 ? t.split(':')[1] : String(req.nipp || '').trim();
+  if (nipp) {
+    cekKunci_('m' + nipp);
+    const m = findMember_(nipp);
+    let ok = false;
+    if (m && m.aktif !== '0' && m.pinHash && m.admin) {
+      if (t) ok = t === stationToken_(m);
+      else if (req.pin) ok = hash_(m.nipp, String(req.pin)) === m.pinHash;
+    }
+    if (!ok) { tambahGagal_('m' + nipp); throw err_('auth', 'NIPP atau PIN salah, atau akun ini bukan admin kantor.'); }
+    hapusGagal_('m' + nipp);
+    return { utama: false, sid: m.admin, m: m };
+  }
+  cekKunci_('ADMIN');
+  const h = getSetting_('adminPinHash');
+  let ok = false;
+  if (h) {
+    if (t) ok = t === adminToken_(h);
+    else if (req.pin) ok = hash_('ADMIN', String(req.pin)) === h;
+  }
+  if (!ok) { tambahGagal_('ADMIN'); throw err_('auth', 'PIN admin salah.'); }
+  hapusGagal_('ADMIN');
+  return { utama: true, sid: '' };
+}
+function needUtama_(A) { if (!A.utama) throw err_('akses', 'Hanya admin utama yang bisa melakukan ini.'); }
+function stationToken_(m) { return 'A:' + m.nipp + ':' + token_('ADM|' + m.admin + '|' + m.nipp, m.pinHash); }
+function helpToken_(a, m) { return 'H:' + a.nipp + ':' + token_('BANTU|' + a.admin + '|' + a.nipp + '|' + m.nipp, a.pinHash + '|' + m.pinHash); }
+function membersFor_(A) {
+  return readMembers_().filter(function (m) { return A.utama || (m.sid || UTAMA) === A.sid; }).map(adminView_);
+}
+function stationsFor_(A) {
+  return adminStations_().filter(function (s) { return A.utama || s.sid === A.sid; });
+}
+
+/* ----- pengaturan ----- */
+function getSetting_(k) {
+  const v = sheet_(SH_SET).getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) if (String(v[i][0]) === k) return String(v[i][1] == null ? '' : v[i][1]);
+  return '';
+}
+function setSetting_(k, val) {
+  const sh = sheet_(SH_SET);
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === k) {
+      const c = sh.getRange(i + 1, 2); c.setNumberFormat('@'); c.setValue(String(val));
+      return;
+    }
+  }
+  const row = sh.getLastRow() + 1;
+  const rg = sh.getRange(row, 1, 1, 2);
+  rg.setNumberFormat('@');
+  rg.setValues([[k, String(val)]]);
+}
+
+/* ----- data bulanan ----- */
+function monthCell_(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM') : String(v); }
+function normMonth_(d) {
+  d = d || {};
+  return { days: d.days || {}, files: d.files || {}, notes: d.notes || [], pdf: d.pdf || null };
+}
+function loadMonth_(nipp, month) {
+  const v = sheet_(SH_BLN).getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === nipp && monthCell_(v[i][1]) === month) {
+      let data = null;
+      try { data = JSON.parse(String(v[i][2])); } catch (e) { data = null; }
+      return { row: i + 1, nipp: nipp, month: month, data: normMonth_(data) };
+    }
+  }
+  return { row: 0, nipp: nipp, month: month, data: normMonth_(null) };
+}
+function saveMonth_(cur) {
+  const sh = sheet_(SH_BLN);
+  const js = JSON.stringify(cur.data);
+  const now = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss');
+  const row = cur.row || sh.getLastRow() + 1;
+  const rg = sh.getRange(row, 1, 1, 4);
+  rg.setNumberFormat('@');
+  rg.setValues([[cur.nipp, cur.month, js, now]]);
+  cur.row = row;
+}
+
+/* ----- Drive ----- */
+function trash_(id) {
+  if (!id) return;
+  try { DriveApp.getFileById(String(id)).setTrashed(true); } catch (e) { /* sudah hilang */ }
+}
+function monthFolder_(c, month) {
+  let parent = null;
+  if (c.folderId) {
+    try { parent = DriveApp.getFolderById(c.folderId); } catch (e) { parent = null; }
+  }
+  if (!parent) {
+    parent = DriveApp.getFolderById(props_().getProperty('ROOT_ID')).createFolder(c.acc + ' - ' + c.nama);
+    if (c.store === 'mem') {
+      const fresh = findMember_(c.nipp);
+      fresh.folderId = parent.getId();
+      saveMember_(fresh);
+    } else {
+      const p = findProfile_(c.acc);
+      p.folderId = parent.getId();
+      saveRow_(SH_PRO, PRO_COLS, p);
+    }
+    c.folderId = parent.getId();
+  }
+  const it = parent.getFoldersByName(month);
+  return it.hasNext() ? it.next() : parent.createFolder(month);
+}
+function tmpFolder_() {
+  const root = DriveApp.getFolderById(props_().getProperty('ROOT_ID'));
+  const it = root.getFoldersByName('_sementara');
+  return it.hasNext() ? it.next() : root.createFolder('_sementara');
+}
+function cleanTmp_(folder) {
+  const limit = new Date().getTime() - 6 * 3600 * 1000;
+  const it = folder.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.getDateCreated().getTime() < limit) f.setTrashed(true);
+  }
+}
+function parseFolderId_(s) {
+  s = String(s || '').trim();
+  let m = s.match(/\/folders\/([\w-]{10,})/);
+  if (m) return m[1];
+  m = s.match(/[?&]id=([\w-]{10,})/);
+  if (m) return m[1];
+  if (/^[\w-]{10,}$/.test(s)) return s;
+  return '';
+}
