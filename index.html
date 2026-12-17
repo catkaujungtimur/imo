@@ -182,7 +182,13 @@ header.top .hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-co
 #busy{position:fixed;inset:0;z-index:20;background:rgba(16,17,38,.45);display:grid;place-items:center;color:#fff;font-weight:700}
 .um.info{background:var(--soft);color:var(--fg)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
-.asec{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+.asec{display:grid;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.asec>h3{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;user-select:none;margin:0}
+.asec>h3::after{content:'\25BE';transition:transform .15s;color:var(--muted)}
+.asec.tutup>h3::after{transform:rotate(-90deg)}
+.asec.tutup>:not(h3){display:none!important}
+.asec>h3:focus-visible{outline:2px solid var(--fg);outline-offset:3px;border-radius:6px}
+.afold{display:flex;gap:8px;justify-content:flex-end}
 .rtab{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
 .rtab table{border-collapse:collapse;font-size:11px;min-width:100%}
 .rtab th,.rtab td{border:1px solid var(--line);padding:2px 4px;text-align:center;white-space:nowrap}
@@ -311,7 +317,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
 
 <div id="busy" hidden>Memuat data bulan ini…</div>
 <div class="gate" id="gate" hidden>
-  <a class="btn sm" id="l-home" href="./" style="position:fixed;top:max(10px,env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));text-decoration:none;display:inline-block;z-index:51">&#127968; Beranda</a>
+  <a class="btn sm" id="l-home" href="https://catkaujungtimur.github.io/home/" style="position:fixed;top:max(10px,env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));text-decoration:none;color:inherit;display:inline-block;z-index:51">&#127968; Beranda</a>
   <form class="gcard" id="gform">
     <div class="logo" aria-hidden="true">IMO</div>
     <h2>Masuk</h2>
@@ -361,8 +367,9 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
       <button class="btn pri" type="submit">Masuk admin</button>
     </form>
     <p class="msg" id="a-msg" role="alert"></p>
-    <div id="a-body" hidden style="display:grid;gap:14px">
+    <div id="a-body" hidden style="display:grid;gap:12px">
       <div class="um warn" id="a-must" hidden><p><b>PIN admin masih bawaan.</b> Ganti dulu di bagian paling bawah.</p></div>
+      <div class="afold"><button class="btn sm" id="a-bukaall" type="button">Buka semua</button><button class="btn sm" id="a-lipatall" type="button">Lipat semua</button></div>
       <div class="asec" id="a-sec-drive"><h3>Kapasitas Drive</h3>
         <div id="dv-bar" style="height:14px;border-radius:7px;background:var(--line);overflow:hidden"><div id="dv-fill" style="height:100%;width:0;background:#1a7f4b"></div></div>
         <p class="note" id="dv-txt" style="margin:0">Belum dicek.</p>
@@ -403,13 +410,16 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
         <p class="msg" id="s-msg" role="status"></p>
         <div id="s-hasil"></div></div>
       <div class="asec" id="a-sec-purge"><h3>Hapus data lama</h3>
-        <p class="note" style="margin:0">Untuk melapangkan Drive. Hanya bulan yang sudah lebih dari 6 bulan. Sebaiknya <b>unduh semua PDF</b> bulan itu dulu (di bagian Status di atas). File masuk Sampah Drive dan baru benar-benar lapang setelah sampah dikosongkan, atau otomatis setelah 30 hari.</p>
-        <div class="grid"><div><label for="pg-bulan">Bulan</label><input type="month" id="pg-bulan"></div>
-          <div><label for="pg-mode">Yang dihapus</label><select id="pg-mode"><option value="foto">Foto saja (jadwal dan PDF tetap)</option><option value="semua">Semua: foto, PDF, dan jadwal</option></select></div></div>
-        <div class="actions"><button class="btn" id="pg-cek" type="button">Periksa dulu</button></div>
-        <div id="pg-hasil"></div>
-        <div id="pg-konfw" hidden style="display:grid;gap:8px"><div><label for="pg-konf">Ketik bulannya untuk konfirmasi (contoh 2024-11)</label><input type="text" id="pg-konf" autocomplete="off"></div>
-          <div class="actions"><button class="btn pri" id="pg-go" type="button" disabled>Hapus sekarang</button></div></div>
+        <p class="note" style="margin:0">Pilih folder bulan atau tahun di Drive yang ingin dihapus. Hanya bulan yang sudah lebih dari 6 bulan. Sebaiknya <b>unduh semua PDF</b> bulan itu dulu (bagian Status). File masuk Sampah Drive, dan kapasitas baru lapang setelah sampah dikosongkan atau setelah 30 hari.</p>
+        <div class="actions"><button class="btn" id="pg-muat" type="button">Muat daftar folder</button></div>
+        <div id="pg-list"></div>
+        <div id="pg-aksi" hidden style="display:grid;gap:8px">
+          <div><label for="pg-mode">Yang dihapus</label><select id="pg-mode"><option value="foto">Foto saja (jadwal dan PDF tetap)</option><option value="semua">Semua: foto, PDF, dan jadwal</option></select></div>
+          <div class="actions"><button class="btn" id="pg-cek" type="button">Periksa pilihan</button></div>
+          <div id="pg-hasil"></div>
+          <div id="pg-pinw" hidden style="display:grid;gap:8px"><div><label for="pg-pin">PIN admin (konfirmasi)</label><input type="password" id="pg-pin" autocomplete="off"></div>
+            <div class="actions"><button class="btn pri" id="pg-go" type="button" disabled>Hapus yang dipilih</button></div></div>
+        </div>
         <p class="msg" id="pg-msg" role="status"></p></div>
       <div class="asec"><h3>Jadwal dinas bulanan (roster)</h3>
         <p class="note" style="margin:0">Salin roster dari Excel (termasuk kolom NIPP dan baris tanggal 1 2 3 …) lalu tempel di bawah. NIPP yang sudah terdaftar di stasiun utama otomatis dibuatkan jadwalnya. Anggota tetap bisa mengubah jadwalnya sendiri.</p>
@@ -1544,41 +1554,84 @@ $('#a-office-save').addEventListener('click',async()=>{
   catch(err){ $('#a-office-st').textContent=(err&&err.message)||'Gagal.'; }
 });
 /* hapus data lama (admin utama) */
-const PG={ok:false,month:'',mode:'foto'};
-function pgReset(){ PG.ok=false; $('#pg-konfw').hidden=true; $('#pg-konf').value=''; $('#pg-go').disabled=true; $('#pg-hasil').innerHTML=''; $('#pg-msg').textContent=''; }
-['pg-bulan','pg-mode'].forEach(i=>$('#'+i).addEventListener('input',pgReset));
-$('#pg-cek').addEventListener('click',async()=>{
-  const mv=$('#pg-bulan').value; pgReset();
-  if(!/^\d{4}-\d\d$/.test(mv)){ $('#pg-msg').textContent='Pilih bulan dulu.'; return; }
-  $('#pg-msg').textContent='Memeriksa…';
+const PG={ok:false,months:[],mode:'foto'};
+const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+function pgSel(){ return [...document.querySelectorAll('#pg-list input[data-m]:checked')].map(x=>x.dataset.m).sort(); }
+function pgReset(){ PG.ok=false; $('#pg-pinw').hidden=true; $('#pg-pin').value=''; $('#pg-go').disabled=true; $('#pg-hasil').innerHTML=''; }
+function pgSyncYear(){
+  document.querySelectorAll('#pg-list input[data-y]').forEach(y=>{
+    const ms=[...document.querySelectorAll(`#pg-list input[data-m^="${y.dataset.y}-"]:not(:disabled)`)];
+    y.checked=ms.length>0&&ms.every(x=>x.checked); y.indeterminate=!y.checked&&ms.some(x=>x.checked);
+  });
+}
+$('#pg-muat').addEventListener('click',async()=>{
+  pgReset(); $('#pg-msg').textContent='Memuat…'; $('#pg-aksi').hidden=true;
   try{
-    const r=await api('adminPurgePreview',{token:AD.token,month:mv}); $('#pg-msg').textContent='';
-    const semua=$('#pg-mode').value==='semua';
-    let h=`<div class="um info"><p><b>${esc(mv)}</b>: ${r.akun} akun punya data. <b>${r.foto} foto</b> (perkiraan ${fmtB(r.fotoBytes)}) dan <b>${r.pdf} PDF</b> (perkiraan ${fmtB(r.pdfBytes)}).</p>`;
-    h+=semua?`<p>Akan dihapus: semua foto, semua PDF, dan jadwal bulan itu. <b>Tidak bisa dikembalikan dari aplikasi</b> (hanya dari Sampah Drive selama 30 hari).</p>`:`<p>Akan dihapus: foto saja. Jadwal dan PDF tetap ada.</p>`;
-    h+=`</div>`;
-    if(!r.boleh) h+=`<div class="um warn"><p>Bulan ini terlalu baru. Yang boleh dihapus: ${esc(r.batas)} atau yang lebih lama.</p></div>`;
-    else if(!r.akun) h+=`<p class="note">Tidak ada data di bulan ini.</p>`;
-    $('#pg-hasil').innerHTML=h;
-    PG.ok=r.boleh&&r.akun>0; PG.month=mv; PG.mode=$('#pg-mode').value; $('#pg-konfw').hidden=!PG.ok;
+    const r=await api('adminPurgeList',{token:AD.token}); $('#pg-msg').textContent='';
+    if(!r.bulan.length){ $('#pg-list').innerHTML='<p class="note">Belum ada folder data.</p>'; return; }
+    const by={}; r.bulan.forEach(b=>{ (by[b.bulan.slice(0,4)]=by[b.bulan.slice(0,4)]||[]).push(b); });
+    $('#pg-list').innerHTML=Object.keys(by).sort().reverse().map(y=>{
+      const ok=by[y].some(b=>b.boleh);
+      return `<div class="mrow" style="grid-template-columns:1fr"><label class="chk"><input type="checkbox" data-y="${y}"${ok?'':' disabled'}> <b>Tahun ${y}</b></label>`+
+        by[y].map(b=>`<label class="chk" style="margin-left:26px${b.boleh?'':';opacity:.55'}"><input type="checkbox" data-m="${b.bulan}"${b.boleh?'':' disabled'}> ${BLN[+b.bulan.slice(5)-1]} ${y} <span class="note">· ${b.akun} akun, ${b.foto} foto, ${b.pdf} PDF${b.boleh?'':' · terlalu baru'}</span></label>`).join('')+`</div>`;
+    }).join('');
+    $('#pg-aksi').hidden=false;
   }catch(err){ $('#pg-msg').textContent=(err&&err.message)||'Gagal.'; }
 });
-$('#pg-konf').addEventListener('input',()=>{ $('#pg-go').disabled=!(PG.ok&&$('#pg-konf').value.trim()===PG.month); });
-$('#pg-go').addEventListener('click',async()=>{
-  $('#pg-go').disabled=true; $('#pg-cek').disabled=true; const tot={akun:0,foto:0,pdf:0,gagal:0}; let sisa='?';
-  try{
-    for(let i=0;i<300;i++){
-      $('#pg-msg').textContent=`Menghapus… ${tot.akun} akun selesai, sisa ${sisa}. Jangan tutup halaman ini.`;
-      let r; for(let tr=0;;tr++){ try{ r=await api('adminPurge',{token:AD.token,month:PG.month,mode:PG.mode,konfirmasi:$('#pg-konf').value.trim()}); break; }catch(e){ if(e&&e.net&&tr<3){ await sleep(1500); continue; } throw e; } }
-      tot.akun+=r.akun; tot.foto+=r.foto; tot.pdf+=r.pdf; tot.gagal+=r.gagal; sisa=r.sisa;
-      if(r.selesai) break;
-      if(!r.akun){ throw {message:'Tidak ada kemajuan. Coba lagi sebentar.'}; }
-    }
-    $('#pg-msg').textContent=`Selesai: ${tot.akun} akun, ${tot.foto} foto, ${tot.pdf} PDF dibuang ke Sampah Drive.`+(tot.gagal?` ${tot.gagal} folder tidak bisa dibuka, cek manual di Drive.`:'')+' Kosongkan Sampah Drive lalu tekan Cek kapasitas.';
-    $('#pg-hasil').innerHTML=''; $('#pg-konfw').hidden=true; PG.ok=false;
-  }catch(err){ $('#pg-msg').textContent=((err&&err.message)||'Gagal.')+' Aman diulang: tekan Hapus sekarang lagi.'; $('#pg-go').disabled=false; }
-  $('#pg-cek').disabled=false;
+$('#pg-list').addEventListener('change',e=>{
+  const y=e.target.closest('input[data-y]');
+  if(y) document.querySelectorAll(`#pg-list input[data-m^="${y.dataset.y}-"]:not(:disabled)`).forEach(x=>{ x.checked=y.checked; });
+  pgSyncYear(); pgReset(); $('#pg-msg').textContent='';
 });
+$('#pg-mode').addEventListener('input',pgReset);
+$('#pg-cek').addEventListener('click',async()=>{
+  const ms=pgSel(); pgReset();
+  if(!ms.length){ $('#pg-msg').textContent='Centang bulan atau tahun yang ingin dihapus.'; return; }
+  $('#pg-msg').textContent='Memeriksa…';
+  try{
+    const r=await api('adminPurgePreview',{token:AD.token,months:ms}); $('#pg-msg').textContent='';
+    const semua=$('#pg-mode').value==='semua';
+    let h=`<div class="um info"><p><b>${ms.length} bulan</b> (${esc(ms[0])}${ms.length>1?' sampai '+esc(ms[ms.length-1]):''}): ${r.akun} data akun, <b>${r.foto} foto</b> (perkiraan ${fmtB(r.fotoBytes)}), <b>${r.pdf} PDF</b> (perkiraan ${fmtB(r.pdfBytes)}).</p>`;
+    h+=semua?`<p>Akan dihapus: semua foto, semua PDF, dan jadwal bulan-bulan itu. <b>Tidak bisa dikembalikan dari aplikasi</b> (hanya dari Sampah Drive selama 30 hari).</p>`:`<p>Akan dihapus: foto saja. Jadwal dan PDF tetap ada.</p>`;
+    $('#pg-hasil').innerHTML=h+'</div>';
+    PG.ok=true; PG.months=ms; PG.mode=$('#pg-mode').value; $('#pg-pinw').hidden=false;
+  }catch(err){ $('#pg-msg').textContent=(err&&err.message)||'Gagal.'; }
+});
+$('#pg-pin').addEventListener('input',()=>{ $('#pg-go').disabled=!(PG.ok&&$('#pg-pin').value); });
+$('#pg-go').addEventListener('click',async()=>{
+  const pin=$('#pg-pin').value; if(!PG.ok||!pin) return;
+  $('#pg-go').disabled=true; $('#pg-cek').disabled=true; $('#pg-muat').disabled=true; const tot={akun:0,foto:0,pdf:0,gagal:0};
+  try{
+    for(const mo of PG.months){
+      let sisa='?';
+      for(let i=0;i<300;i++){
+        $('#pg-msg').textContent=`Menghapus ${mo}… ${tot.akun} akun selesai, sisa ${sisa} di bulan ini. Jangan tutup halaman ini.`;
+        let r; for(let tr=0;;tr++){ try{ r=await api('adminPurge',{token:AD.token,month:mo,mode:PG.mode,pin}); break; }catch(e){ if(e&&e.net&&tr<3){ await sleep(1500); continue; } throw e; } }
+        tot.akun+=r.akun; tot.foto+=r.foto; tot.pdf+=r.pdf; tot.gagal+=r.gagal; sisa=r.sisa;
+        if(r.selesai) break;
+        if(!r.akun) throw {message:'Tidak ada kemajuan. Coba lagi sebentar.'};
+      }
+    }
+    $('#pg-msg').textContent=`Selesai: ${PG.months.length} bulan, ${tot.foto} foto, ${tot.pdf} PDF dibuang ke Sampah Drive.`+(tot.gagal?` ${tot.gagal} folder tidak bisa dibuka, cek manual di Drive.`:'')+' Kosongkan Sampah Drive lalu tekan Cek kapasitas.';
+    pgReset(); $('#pg-aksi').hidden=true; $('#pg-list').innerHTML='';
+  }catch(err){ $('#pg-msg').textContent=((err&&err.message)||'Gagal.')+' Aman diulang: tekan Hapus lagi.'; $('#pg-go').disabled=false; }
+  $('#pg-cek').disabled=false; $('#pg-muat').disabled=false; $('#pg-pin').value='';
+});
+/* bagian admin berbingkai dan bisa dilipat */
+(function(){
+  const secs=[...document.querySelectorAll('#a-body .asec')];
+  secs.forEach(s=>{
+    const t=s.querySelector(':scope>h3'); if(!t) return;
+    t.tabIndex=0; t.setAttribute('role','button');
+    const set=c=>{ s.classList.toggle('tutup',c); t.setAttribute('aria-expanded',String(!c)); };
+    set(true);
+    t.addEventListener('click',()=>set(!s.classList.contains('tutup')));
+    t.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); set(!s.classList.contains('tutup')); } });
+    s._set=set;
+  });
+  $('#a-bukaall').addEventListener('click',()=>secs.forEach(s=>s._set&&s._set(false)));
+  $('#a-lipatall').addEventListener('click',()=>secs.forEach(s=>s._set&&s._set(true)));
+})();
 function fmtB(b){ return b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(0)+' MB'; }
 function showDrive(d){
   const c=d.pct>=90?'#c0392b':d.pct>=80?'#d68910':'#1a7f4b';
@@ -1648,6 +1701,7 @@ function rosterView(r){
 }
 $('#r-hasil').addEventListener('click',e=>{
   const b=e.target.closest('[data-addm]'); if(!b) return; const x=RS.unreg[+b.dataset.addm];
+  const sec=$('#a-mform').closest('.asec'); if(sec&&sec._set) sec._set(false);
   fillMember({nipp:x.nipp,nama:x.nama,jabatan:x.jabatan}); $('#am-pin').focus(); $('#a-mform').scrollIntoView({block:'center'});
 });
 async function rosterGo(apply){
