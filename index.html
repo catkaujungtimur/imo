@@ -362,6 +362,10 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <p class="msg" id="a-msg" role="alert"></p>
     <div id="a-body" hidden style="display:grid;gap:14px">
       <div class="um warn" id="a-must" hidden><p><b>PIN admin masih bawaan.</b> Ganti dulu di bagian paling bawah.</p></div>
+      <div class="asec" id="a-sec-drive"><h3>Kapasitas Drive</h3>
+        <div id="dv-bar" style="height:14px;border-radius:7px;background:var(--line);overflow:hidden"><div id="dv-fill" style="height:100%;width:0;background:#1a7f4b"></div></div>
+        <p class="note" id="dv-txt" style="margin:0">Belum dicek.</p>
+        <div class="actions"><button class="btn" id="dv-go" type="button">Cek kapasitas</button></div></div>
       <div class="asec" id="a-sec-office"><h3>Folder Drive kantor</h3>
         <p class="note" style="margin:0">Folder tujuan PDF. Bagikan folder itu ke akun Gmail bersama dengan akses Editor, lalu tempel alamatnya di sini.</p>
         <input type="text" id="a-office" placeholder="https://drive.google.com/drive/folders/..." autocomplete="off" aria-label="Alamat folder Drive kantor">
@@ -1510,7 +1514,7 @@ $('#a-login').addEventListener('submit',async e=>{
   e.preventDefault(); $('#a-msg').textContent='Memeriksa…';
   try{
     const r=await api('adminLogin',{nipp:$('#a-nipp').value.trim(),pin:$('#a-pin').value});
-    AD.utama=r.utama!==false; $('#a-sec-office').hidden=$('#a-sec-pin').hidden=!AD.utama;
+    AD.utama=r.utama!==false; $('#a-sec-office').hidden=$('#a-sec-pin').hidden=$('#a-sec-drive').hidden=!AD.utama; if(r.drive) showDrive(r.drive);
     AD.token=r.token; AD.members=r.members; AD.stasiun=r.stasiun||[]; $('#a-login').hidden=true; $('#a-body').hidden=false; $('#a-msg').textContent='';
     $('#a-office-st').textContent=r.officeName?`Folder terpasang: ${r.officeName}`:'Belum diatur.';
     $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({});
@@ -1528,6 +1532,19 @@ $('#a-mform').addEventListener('submit',async e=>{
 $('#a-office-save').addEventListener('click',async()=>{
   try{ const r=await api('adminSetOffice',{token:AD.token,url:$('#a-office').value}); $('#a-office-st').textContent='Folder terpasang: '+r.officeName; $('#a-office').value=''; }
   catch(err){ $('#a-office-st').textContent=(err&&err.message)||'Gagal.'; }
+});
+function fmtB(b){ return b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(0)+' MB'; }
+function showDrive(d){
+  const c=d.pct>=90?'#c0392b':d.pct>=80?'#d68910':'#1a7f4b';
+  $('#dv-fill').style.width=Math.min(100,d.pct)+'%'; $('#dv-fill').style.background=c;
+  $('#dv-txt').innerHTML=`Terpakai <b>${fmtB(d.used)}</b> dari ${fmtB(d.limit)} (${d.pct}%). Sisa ${fmtB(Math.max(0,d.limit-d.used))}.`+
+    (d.pct>=90?' <b style="color:#c0392b">Hampir penuh. Segera arsipkan dan hapus data lama.</b>':d.pct>=80?' <b style="color:#d68910">Sudah lebih dari 80%. Mulai pikirkan pengarsipan.</b>':'')+
+    `<br><small>Batas dipakai bersama Gmail dan Foto di akun yang sama, jadi angka terpakai bisa sedikit lebih kecil dari kenyataan.</small>`;
+}
+$('#dv-go').addEventListener('click',async()=>{
+  $('#dv-txt').textContent='Memeriksa…';
+  try{ const r=await api('adminDrive',{token:AD.token}); showDrive(r.drive); }
+  catch(err){ $('#dv-txt').textContent=(err&&err.message)||'Gagal.'; }
 });
 $('#a-pin-save').addEventListener('click',async()=>{
   try{ const r=await api('adminChangePin',{token:AD.token,newPin:$('#a-pin-new').value}); AD.token=r.token; $('#a-pin-new').value=''; $('#a-pin-st').textContent='PIN admin sudah diganti.'; $('#a-must').hidden=true; }
