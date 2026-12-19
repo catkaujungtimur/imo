@@ -163,7 +163,7 @@ details summary{cursor:pointer;font-weight:700}
 .thumbs button{flex:none;border:1px solid var(--line);background:var(--surface);padding:0;border-radius:6px;overflow:hidden;width:150px;scroll-snap-align:start}
 .thumbs img{display:block;width:100%;height:auto}
 .msg{font-size:13px;color:var(--muted);margin:8px 0 0;min-height:20px}
-.lb{position:fixed;inset:0;z-index:30;background:rgba(8,9,24,.88);display:grid;grid-template-rows:auto 1fr;padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));gap:10px}
+.lb{touch-action:none;position:fixed;inset:0;z-index:30;background:rgba(8,9,24,.88);display:grid;grid-template-rows:auto 1fr;padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));gap:10px}
 .lb[hidden]{display:none}
 .lb .bar2{display:flex;justify-content:space-between;align-items:center;color:#fff;gap:10px}
 .lb .bar2 .btn{background:#ffffff1f;color:#fff;border-color:#ffffff40}
@@ -1093,10 +1093,12 @@ function lbZoom(nk,cx,cy){
   LB.x=px-q*(px-LB.x); LB.y=py-q*(py-LB.y); LB.k=nk; lbApply();
 }
 let askRes=null;
-function ask(msg,ok){
-  if(askRes) askRes(false);
+function ask(msg,o){
+  o=o||{}; if(askRes) askRes(false);
   return new Promise(res=>{
-    $('#cf-m').textContent=msg; $('#cf-yes').textContent=ok||'Ya, hapus'; $('#cf').hidden=false; $('#cf-no').focus();
+    $('#cf-t').textContent=o.title||'Yakin ingin menghapus?'; $('#cf-m').textContent=msg;
+    $('#cf-yes').textContent=o.ok||'Ya, hapus'; $('#cf-yes').className='btn '+(o.danger===false?'pri':'dang'); $('#cf-no').textContent=o.no||'Tidak';
+    $('#cf').hidden=false; $('#cf-no').focus();
     askRes=v=>{ $('#cf').hidden=true; askRes=null; res(v); };
   });
 }
@@ -1104,7 +1106,17 @@ $('#cf-yes').addEventListener('click',()=>askRes&&askRes(true));
 $('#cf-no').addEventListener('click',()=>askRes&&askRes(false));
 $('#cf').addEventListener('click',e=>{ if(e.target.id==='cf'&&askRes) askRes(false); });
 document.addEventListener('keydown',e=>{ if(askRes&&e.key==='Escape'){ e.stopPropagation(); askRes(false); } },true);
-function showImage(src,title){ $('#lbImg').src=src; $('#lbT').textContent=title; lbReset(); $('#lb').hidden=false; }
+function showImage(src,title){ $('#lbImg').src=src; $('#lbT').textContent=title; lbReset(); $('#lb').hidden=false; lbPlace(); }
+/* Saat halaman diperbesar dengan dua jari, elemen "fixed" tetap di ukuran layar semula sehingga hanya sebagian
+ * terlihat dan tombol Tutup bisa keluar layar. Di sini tampilan dipaskan ke area yang sedang terlihat, berukuran normal. */
+function lbPlace(){
+  const lb=$('#lb'), vv=window.visualViewport; if(lb.hidden) return;
+  const s=vv?vv.scale:1;
+  if(!vv||Math.abs(s-1)<0.02){ lb.style.cssText=''; return; }
+  lb.style.cssText=`left:${vv.offsetLeft}px;top:${vv.offsetTop}px;right:auto;bottom:auto;width:${vv.width*s}px;height:${vv.height*s}px;transform:scale(${1/s});transform-origin:0 0`;
+}
+if(window.visualViewport){ visualViewport.addEventListener('resize',lbPlace); visualViewport.addEventListener('scroll',lbPlace); }
+window.addEventListener('resize',lbPlace);
 /* Ctrl+scroll (dan scroll biasa) memperbesar foto, bukan halaman */
 $('#lb').addEventListener('wheel',e=>{
   e.preventDefault();
@@ -1574,7 +1586,7 @@ $('#thumbs').addEventListener('click',e=>{
   const b=e.target.closest('[data-pg]'); if(!b||!built) return; const i=+b.dataset.pg;
   showImage(built.jpg[i],`Halaman ${i+1} dari ${built.jpg.length} · ${built.names[i]}`);
 });
-$('#lbX').addEventListener('click',()=>{ $('#lb').hidden=true; $('#lbImg').removeAttribute('src'); lbReset(); });
+$('#lbX').addEventListener('click',()=>{ $('#lb').style.cssText=''; $('#lb').hidden=true; $('#lbImg').removeAttribute('src'); lbReset(); });
 $('#dl').addEventListener('click',async()=>{
   if(!built) return;
   try{
@@ -1627,7 +1639,29 @@ function logout(force,msg){
   $('#logout').hidden=true; $('#pinbox').hidden=true; $('#stsel').hidden=true; $('#who').textContent='Laporan kegiatan pengoperasian bulanan'; setSync();
   $('#l-pin').value=''; $('#l-msg').textContent=msg||''; $('#gate').hidden=false; resetResult();
 }
-$('#logout').addEventListener('click',()=>logout(false));
+function pendingOut(){ return Q.list.length+Q.dead.length+pendingSet.size; }
+async function confirmLogout(why){
+  const p=pendingOut();
+  const msg=p?`Masih ada ${p} data yang belum terkirim. Jika keluar sekarang, data itu bisa hilang. Tetap keluar?`
+    :(why==='back'?'Tombol kembali akan keluar dari akun, dan kamu harus masuk lagi dengan NIPP dan PIN. Tetap keluar?':'Kamu harus masuk lagi dengan NIPP dan PIN. Yakin ingin keluar?');
+  return await ask(msg,{title:'Keluar dari akun?',ok:'Ya, keluar',no:why==='back'?'Tetap di sini':'Tidak',danger:!!p});
+}
+$('#logout').addEventListener('click',async()=>{ if(await confirmLogout()) logout(true); });
+/* Tombol kembali (Back) di HP: tutup yang sedang terbuka dulu; bila tidak ada, tanya sebelum keluar akun */
+(function(){
+  let armed=false;
+  const push=()=>{ try{ history.pushState({imo:1},''); }catch(e){} };
+  const arm=()=>{ if(armed) return; armed=true; try{ history.replaceState({imo:0},''); }catch(e){} push(); };
+  ['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,arm,{once:true,capture:true,passive:true}));
+  window.addEventListener('popstate',async()=>{
+    if(!armed) return;
+    if(askRes){ askRes(false); push(); return; }
+    if(!$('#lb').hidden){ $('#lbX').click(); push(); return; }
+    for(const [o,x] of [['#adm','#a-x'],['#stadd','#sa-x'],['#reg','#reg-x']]) if(!$(o).hidden){ $(x).click(); push(); return; }
+    if(CLOUD&&state.token){ push(); if(await confirmLogout('back')) logout(true); return; }
+    armed=false; history.back();   // belum masuk: biarkan kembali ke halaman sebelumnya
+  });
+})();
 $('#gform').addEventListener('submit',async e=>{
   e.preventDefault(); const nipp=$('#l-nipp').value.trim(), pin=$('#l-pin').value, b=$('#l-go');
   b.disabled=true; $('#l-msg').textContent='Memeriksa…';
