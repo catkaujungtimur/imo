@@ -182,6 +182,9 @@ header.top .hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-co
 #busy{position:fixed;inset:0;z-index:20;background:rgba(16,17,38,.45);display:grid;place-items:center;color:#fff;font-weight:700}
 .um.info{background:var(--soft);color:var(--fg)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.period{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:760px;margin-bottom:12px;padding:10px 12px}
+.period .pl{font-size:13px;margin-right:2px}
+.period select{width:auto;flex:1 1 110px;max-width:170px;padding:7px 9px;font-size:15px}
 .asec{display:grid;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
 .asec>h3{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;user-select:none;margin:0}
 .asec>h3::after{content:'\25BE';transition:transform .15s;color:var(--muted)}
@@ -216,6 +219,16 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <button class="btn sm" id="clearDemo" type="button">Kosongkan contoh</button>
   </div>
 
+  <div class="card period" id="periodBar">
+    <b class="pl">Periode laporan</b>
+    <button class="btn sm" id="p-prev" type="button" aria-label="Bulan sebelumnya">&#8249;</button>
+    <select id="f-bulan" aria-label="Bulan"></select>
+    <select id="f-tahun" aria-label="Tahun"></select>
+    <button class="btn sm" id="p-next" type="button" aria-label="Bulan berikutnya">&#8250;</button>
+    <button class="btn sm" id="p-now" type="button" hidden>Bulan ini</button>
+    <span class="chip warn" id="p-note" hidden>Bulan lalu / revisi</span>
+  </div>
+
   <nav class="tabs" role="tablist" aria-label="Bagian laporan">
     <button role="tab" aria-selected="true" data-tab="profil" id="t-profil" type="button">Profil</button>
     <button role="tab" aria-selected="false" data-tab="harian" id="t-harian" type="button">Harian</button>
@@ -224,7 +237,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
   </nav>
 
   <section class="narrow" id="sec-profil" role="tabpanel" aria-labelledby="t-profil">
-    <h2>Profil dan bulan laporan</h2>
+    <h2>Profil</h2>
     <p class="sub">Isi sekali. Tampil di sampul laporan.</p>
     <div class="card grid">
       <div class="full"><label for="f-nama">Nama</label><input type="text" id="f-nama" autocomplete="off"></div>
@@ -233,8 +246,6 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
       <div class="full"><label for="f-unit">Unit kerja</label><input type="text" id="f-unit" autocomplete="off"></div>
       <div><label for="f-daop">DAOP</label><input type="text" id="f-daop" autocomplete="off"></div>
       <div><label for="f-abbr">Singkatan stasiun (nama file)</label><input type="text" id="f-abbr" autocomplete="off"></div>
-      <div><label for="f-bulan">Bulan</label><select id="f-bulan"></select></div>
-      <div><label for="f-tahun">Tahun</label><select id="f-tahun"></select></div>
     </div>
     <p class="note" id="profNote" hidden>Data profil diatur oleh admin. Hubungi admin bila ada yang perlu diubah.</p>
     <div class="card" id="pinbox" hidden style="margin-top:14px;display:grid;gap:10px">
@@ -291,6 +302,12 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
   </section>
 
   <section class="narrow" id="sec-pdf" role="tabpanel" aria-labelledby="t-pdf" hidden>
+    <div class="card" id="sentCard" hidden style="margin-bottom:14px;display:grid;gap:8px">
+      <h3 style="font:700 15px var(--font-head);margin:0">PDF yang sudah dikirim</h3>
+      <p class="note" id="sentTxt" style="margin:0"></p>
+      <div class="actions"><button class="btn" id="sent-dl" type="button">Unduh PDF yang sudah dikirim</button></div>
+      <p class="msg" id="sent-msg" role="status"></p>
+    </div>
     <h2>Buat PDF</h2>
     <p class="sub">Hasilnya berformat 16:9 seperti PPT bulan lalu. Foto dikecilkan otomatis.</p>
     <div class="card">
@@ -828,12 +845,43 @@ const pf = {nama:'#f-nama',nipp:'#f-nipp',jabatan:'#f-jabatan',unit:'#f-unit',da
 function fillProfile(){ for(const k in pf){ $(pf[k]).value=state.profile[k]||''; $(pf[k]).readOnly=CLOUD; } }
 for(const k in pf){ $(pf[k]).addEventListener('input',e=>{ if(!CLOUD) state.profile[k]=e.target.value; }); }
 $('#f-bulan').innerHTML = MONTHS.map((n,i)=>`<option value="${i+1}">${n[0]+n.slice(1).toLowerCase()}</option>`).join('');
-$('#f-tahun').innerHTML = [2025,2026,2027,2028].map(y=>`<option>${y}</option>`).join('');
+const Y0=2020, Y1=Math.max(nowD.getFullYear()+1,2027);
+function ensureYear(y){ if(![...$('#f-tahun').options].some(o=>+o.value===y)){ const o=document.createElement('option'); o.textContent=o.value=y; $('#f-tahun').appendChild(o); [...$('#f-tahun').options].sort((a,b)=>a.value-b.value).forEach(x=>$('#f-tahun').appendChild(x)); } }
+$('#f-tahun').innerHTML = Array.from({length:Y1-Y0+1},(_,i)=>`<option>${Y0+i}</option>`).join('');
+function syncPeriod(){
+  ensureYear(state.y); $('#f-bulan').value=state.m; $('#f-tahun').value=state.y;
+  const past=state.y*12+state.m < nowD.getFullYear()*12+nowD.getMonth()+1;
+  $('#p-note').hidden=!past; $('#p-now').hidden=state.y*12+state.m===nowD.getFullYear()*12+nowD.getMonth()+1;
+  renderSent();
+}
+function renderSent(){
+  const p=state.months[key()]&&state.months[key()].pdf;
+  $('#sentCard').hidden=!(CLOUD&&p); $('#sent-msg').textContent='';
+  if(p) $('#sentTxt').textContent=`${MONTHS[state.m-1]} ${state.y}: terkirim ${p.at||''}. Cocok untuk mengunduh kembali tanpa membuat ulang, termasuk bulan atau tahun yang sudah lewat.`;
+}
+function stepPeriod(n){
+  let t=state.y*12+state.m-1+n, y=Math.floor(t/12), m=t%12+1; if(y<Y0||y>Y1) return;
+  ensureYear(y); $('#f-bulan').value=m; $('#f-tahun').value=y; onPeriod();
+}
+$('#p-prev').addEventListener('click',()=>stepPeriod(-1)); $('#p-next').addEventListener('click',()=>stepPeriod(1));
+$('#p-now').addEventListener('click',()=>{ $('#f-bulan').value=nowD.getMonth()+1; $('#f-tahun').value=nowD.getFullYear(); onPeriod(); });
+$('#sent-dl').addEventListener('click',async()=>{
+  const b=$('#sent-dl'); b.disabled=true; const mk=key(), parts=[]; let total=1, name='';
+  try{
+    for(let i=0;i<total;i++){
+      $('#sent-msg').textContent=`Mengunduh… bagian ${i+1}`;
+      let r; for(let tr=0;;tr++){ try{ r=await api('getPdf',{...auth(),month:mk,part:i}); break; }catch(e){ if(e&&e.net&&tr<2){ await sleep(1500); continue; } throw e; } }
+      total=r.total; name=r.name; parts.push(Uint8Array.from(atob(r.data),c=>c.charCodeAt(0)));
+    }
+    saveBlob(new Blob(parts,{type:'application/pdf'}),name||`IMO_${mk}.pdf`); $('#sent-msg').textContent='PDF diunduh.';
+  }catch(e){ $('#sent-msg').textContent=(e&&e.message)||'Gagal mengunduh.'; }
+  b.disabled=false;
+});
 $('#f-bulan').value = state.m; $('#f-tahun').value = state.y;
 async function onPeriod(){
   state.m=+$('#f-bulan').value; state.y=+$('#f-tahun').value; $('#b-to').max=nDays(); lastSaved=null;
   if(CLOUD) await loadMonth();
-  curDay=firstIncomplete(); refreshHarian(); renderSched(); resetResult();
+  syncPeriod(); curDay=firstIncomplete(); refreshHarian(); renderSched(); resetResult();
 }
 $('#f-bulan').addEventListener('change',onPeriod); $('#f-tahun').addEventListener('change',onPeriod);
 function defaultRefs(mo){
@@ -870,7 +918,7 @@ async function loadMonth(){
   const mk=key(); $('#busy').hidden=false;
   try{
     const r=await api('getMonth',{...auth(),month:mk});
-    state.months[mk]={days:r.data.days||{},files:r.data.files||{},notes:r.data.notes||[]};
+    state.months[mk]={days:r.data.days||{},files:r.data.files||{},notes:r.data.notes||[],pdf:r.pdf||null};
     defaultRefs(state.months[mk]);
   }catch(e){
     if(e&&e.code==='auth'){ logout(true,'Sesi berakhir. Silakan masuk lagi.'); }
@@ -1401,6 +1449,7 @@ $('#send').addEventListener('click',async()=>{
         catch(e){ if(e&&e.net&&tr<2){ await sleep(1500*(tr+1)); continue; } throw e; }
       }
     }
+    cur().pdf={at:new Date().toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}),name:built.name}; renderSent();
     $('#sendMsg').innerHTML=`<b>Terkirim ke Drive kantor.</b> <a href="${esc(r.url)}" target="_blank" rel="noopener">Buka di Drive</a>`;
   }catch(e){
     if(e&&e.code==='auth'){ logout(true,'Sesi berakhir. Silakan masuk lagi.'); return; }
@@ -1417,7 +1466,7 @@ async function afterLogin(r,nipp,keep){
   $('#who').textContent=`${r.profile.nama} · ${r.profile.nipp}`; renderStsel();
   $('#logout').hidden=false; $('#pinbox').hidden=false; $('#profNote').hidden=false; $('#demoBar').hidden=true;
   fillProfile(); $('#gate').hidden=true;
-  await loadMonth(); curDay=firstIncomplete(); renderSched(); renderFiles(); renderNotes(); refreshHarian(); renderChecks(); setSync();
+  syncPeriod(); await loadMonth(); syncPeriod(); curDay=firstIncomplete(); renderSched(); renderFiles(); renderNotes(); refreshHarian(); renderChecks(); setSync();
 }
 let outArm=false;
 function logout(force,msg){
