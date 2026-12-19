@@ -134,7 +134,16 @@ details summary{cursor:pointer;font-weight:700}
 .fcard p{margin:0 0 8px;font-size:13px;color:var(--muted)}
 .nh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
 .nh h3{font:700 15px var(--font-head)}
-.nbody{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:14px}
+.nbody{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+.nimgs{display:grid;gap:8px;align-content:start}
+.nslots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nslot{border:1.5px dashed var(--line);border-radius:10px;padding:6px;display:grid;gap:6px;align-content:start}
+.nslot b{font-size:12px}
+.nslot .pv{aspect-ratio:3/4;background:var(--soft);border-radius:8px;overflow:hidden;display:grid;place-items:center;color:var(--muted);font-size:12px;text-align:center}
+.nslot .pv img{width:100%;height:100%;object-fit:cover}
+.btn.dang{background:#c0392b;color:#fff;border-color:#c0392b}
+.swhint{display:none;text-align:center;margin:0 0 8px}
+@media (hover:none){.swhint{display:block}}
 @media (max-width:520px){.nbody{grid-template-columns:1fr}}
 .nfields{display:grid;gap:12px}
 .nimg{display:grid;gap:8px;align-content:start}
@@ -185,11 +194,6 @@ header.top .hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-co
 #busy{position:fixed;inset:0;z-index:20;background:rgba(16,17,38,.45);display:grid;place-items:center;color:#fff;font-weight:700}
 .um.info{background:var(--soft);color:var(--fg)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
-.fcard.fcard2{grid-template-columns:1fr;align-items:start}
-.fslots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.fslot{border:1.5px dashed var(--line);border-radius:12px;padding:10px;display:grid;gap:8px}
-.fslot b{font-size:13px}
-.fcard2 .pv{aspect-ratio:4/3;width:100%}
 .dz{outline:2px dashed var(--fg)!important;outline-offset:-3px;background:var(--soft)!important}
 .hs.dz{background:rgba(42,45,122,.18)!important}
 .period{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:760px;margin-bottom:12px;padding:10px 12px}
@@ -271,6 +275,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <p class="sub">Pratinjau di bawah sama persis dengan halaman PDF. Baca tanggal besar di atasnya sebelum dan sesudah mengunggah. Putar ponsel ke samping untuk tampilan lebih besar.</p>
     <div class="prog"><div class="bar" aria-hidden="true"><i id="progBar"></i></div><b id="progTxt"></b></div>
     <div class="strip" id="strip" aria-label="Pilih tanggal"></div>
+    <p class="note swhint">Geser layar ke kiri atau kanan untuk pindah hari.</p>
 
     <div class="nav">
       <button class="btn nb" id="prev" type="button" aria-label="Hari sebelumnya"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -306,7 +311,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <div class="files" id="files"></div>
 
     <h2>Halaman keterangan tambahan</h2>
-    <p class="sub">Satu kegiatan, satu halaman, dipasang di akhir laporan. Untuk cuti, diklat, surat izin sakit, wakilan ke stasiun lain, atau keterangan apa pun. Boleh lebih dari satu, boleh tidak ada.</p>
+    <p class="sub">Satu kegiatan, satu halaman, dipasang di akhir laporan. Untuk cuti, diklat, surat izin sakit, wakilan ke stasiun lain, atau keterangan apa pun. Boleh lebih dari satu, boleh tidak ada. Satu halaman boleh memuat 1 atau 2 foto dokumen.</p>
     <div class="notes" id="notes"></div>
     <button class="btn" id="addNote" type="button">+ Tambah halaman keterangan</button>
   </section>
@@ -465,6 +470,13 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
 <div class="lb" id="lb" hidden>
   <div class="bar2"><span id="lbT"></span><span class="lbz" title="Ctrl + scroll, cubit, atau tombol +/- untuk memperbesar. Seret untuk menggeser. Klik dua kali untuk zoom cepat."><button class="btn sm" id="lbMin" type="button" aria-label="Perkecil">&minus;</button><span id="lbPct">100%</span><button class="btn sm" id="lbPlus" type="button" aria-label="Perbesar">+</button><button class="btn sm" id="lbFit" type="button">Pas layar</button></span><button class="btn sm" id="lbX" type="button">Tutup</button></div>
   <div class="imgwrap" id="lbWrap"><img id="lbImg" alt="Halaman laporan" draggable="false"></div>
+</div>
+<div class="gate" id="cf" hidden style="z-index:70">
+  <div class="gcard" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" aria-describedby="cf-m">
+    <h2 id="cf-t">Yakin ingin menghapus?</h2>
+    <p class="sub" id="cf-m" style="margin:0"></p>
+    <div class="actions"><button class="btn" id="cf-no" type="button">Tidak</button><button class="btn dang" id="cf-yes" type="button">Ya, hapus</button></div>
+  </div>
 </div>
 <div id="toast" role="status" hidden></div>
 <input type="file" id="picker" accept="image/*" hidden>
@@ -738,12 +750,12 @@ function qNote(id){
   const note={id:n.id,title:n.title,text:n.text};
   enqueue('Keterangan',()=>api('setNote',{...auth(),month:mk,note}));
 }
-function targetOf(t){ return t.kind==='day'?{type:'day',d:t.d,k:t.k}:t.kind==='file'?{type:'file',k:t.k}:{type:'note',id:t.id}; }
-function slotGet(mo,t){ if(t.kind==='day') return (mo.days[t.d]||{})[t.k]; if(t.kind==='file') return mo.files[t.k]; const n=mo.notes.find(n=>n.id===t.id); return n&&n.img; }
+function targetOf(t){ return t.kind==='day'?{type:'day',d:t.d,k:t.k}:t.kind==='file'?{type:'file',k:t.k}:{type:'note',id:t.id,n:t.n===2?2:1}; }
+function slotGet(mo,t){ if(t.kind==='day') return (mo.days[t.d]||{})[t.k]; if(t.kind==='file') return mo.files[t.k]; const n=mo.notes.find(n=>n.id===t.id); return n&&(t.n===2?n.img2:n.img); }
 function slotSet(mo,t,v){
   if(t.kind==='day'){ const o=mo.days[t.d]; if(!o) return; if(v) o[t.k]=v; else delete o[t.k]; }
   else if(t.kind==='file'){ if(v) mo.files[t.k]=v; else delete mo.files[t.k]; }
-  else { const n=mo.notes.find(n=>n.id===t.id); if(n) n.img=v||''; }
+  else { const n=mo.notes.find(n=>n.id===t.id); if(n){ if(t.n===2) n.img2=v||''; else n.img=v||''; } }
 }
 function storePhoto(t,url,gdate){
   const mo=cur(), mk=key();
@@ -1043,6 +1055,21 @@ function prefetch(d){ const o=cur().days[d]; if(o) [o.s,o.g].forEach(r=>{ if(r) 
 
 /* ---------- harian: aksi ---------- */
 $('#strip').addEventListener('click',e=>{ const b=e.target.closest('[data-go]'); if(b) goDay(+b.dataset.go); });
+(function(){
+  const sec=$('#sec-harian'); let t0=null;
+  sec.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1||e.target.closest('#strip,input,select,textarea')){ t0=null; return; }
+    const t=e.touches[0]; t0={x:t.clientX,y:t.clientY,at:Date.now()};
+  },{passive:true});
+  sec.addEventListener('touchmove',e=>{ if(t0&&e.touches.length!==1) t0=null; },{passive:true});
+  sec.addEventListener('touchend',e=>{
+    if(!t0) return; const t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, dt=Date.now()-t0.at; t0=null;
+    if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.6||dt>800) return;   // harus gerakan mendatar yang jelas
+    if(!$('#lb').hidden||(typeof askRes!=='undefined'&&askRes)) return;
+    const d=curDay+(dx<0?1:-1); if(d<1||d>nDays()){ toast(d<1?'Ini tanggal pertama.':'Ini tanggal terakhir.'); return; }
+    goDay(d);
+  },{passive:true});
+})();
 $('#prev').addEventListener('click',()=>goDay(curDay-1));
 $('#next').addEventListener('click',()=>goDay(curDay+1));
 document.addEventListener('keydown',e=>{
@@ -1065,6 +1092,18 @@ function lbZoom(nk,cx,cy){
   const px=cx-(r.left+r.width/2), py=cy-(r.top+r.height/2), q=nk/LB.k;
   LB.x=px-q*(px-LB.x); LB.y=py-q*(py-LB.y); LB.k=nk; lbApply();
 }
+let askRes=null;
+function ask(msg,ok){
+  if(askRes) askRes(false);
+  return new Promise(res=>{
+    $('#cf-m').textContent=msg; $('#cf-yes').textContent=ok||'Ya, hapus'; $('#cf').hidden=false; $('#cf-no').focus();
+    askRes=v=>{ $('#cf').hidden=true; askRes=null; res(v); };
+  });
+}
+$('#cf-yes').addEventListener('click',()=>askRes&&askRes(true));
+$('#cf-no').addEventListener('click',()=>askRes&&askRes(false));
+$('#cf').addEventListener('click',e=>{ if(e.target.id==='cf'&&askRes) askRes(false); });
+document.addEventListener('keydown',e=>{ if(askRes&&e.key==='Escape'){ e.stopPropagation(); askRes(false); } },true);
 function showImage(src,title){ $('#lbImg').src=src; $('#lbT').textContent=title; lbReset(); $('#lb').hidden=false; }
 /* Ctrl+scroll (dan scroll biasa) memperbesar foto, bukan halaman */
 $('#lb').addEventListener('wheel',e=>{
@@ -1074,7 +1113,7 @@ $('#lb').addEventListener('wheel',e=>{
   lbZoom(LB.k*Math.exp(-d*(e.ctrlKey?0.0025:0.0015)),e.clientX,e.clientY);
 },{passive:false});
 document.addEventListener('keydown',e=>{
-  if($('#lb').hidden) return;
+  if($('#lb').hidden||askRes) return;
   if(e.key==='Escape'){ $('#lbX').click(); return; }
   if(e.key==='+'||e.key==='='){ e.preventDefault(); lbZoom(LB.k*1.3); }
   else if(e.key==='-'||e.key==='_'){ e.preventDefault(); lbZoom(LB.k/1.3); }
@@ -1096,23 +1135,36 @@ $('#lbWrap').addEventListener('pointermove',e=>{
 ['pointerup','pointercancel'].forEach(ev=>$('#lbWrap').addEventListener(ev,e=>{ LB.pts.delete(e.pointerId); LB.pinch=null; LB.pan=null; lbApply(); }));
 $('#zoom').addEventListener('click',()=>showImage($('#pv').toDataURL('image/jpeg',.9),`Pratinjau ${fmtISO(isoDay(curDay))}`));
 let target=null;
+function openPicker(t){ target=t; $('#picker').multiple=(t.kind==='note'||t.kind==='notemulti'); $('#picker').click(); }
 function pick(k){ openPicker({kind:'day',d:curDay,k}); }
+/* urutan kotak dokumen yang diisi: kotak yang diketuk dulu, atau kotak kosong dulu */
+function noteTargets(id,start,count){
+  const n=cur().notes.find(x=>x.id===id)||{}, all=[{kind:'note',id,n:1},{kind:'note',id,n:2}], has=[n.img,n.img2];
+  if(start===1) return all; if(start===2) return [all[1]];
+  if(count>=2) return all;                       // dua file: Dokumen 1 lalu Dokumen 2, sesuai urutan
+  return [all[has[0]&&!has[1]?1:0]];             // satu file: kotak kosong pertama, atau Dokumen 1 bila penuh
+}
+async function putMany(fs,ts){
+  const use=fs.slice(0,ts.length);
+  if(fs.length>use.length) toast(`Satu halaman maksimal ${ts.length>1?'2':'1'} dokumen. Dipakai ${use.length} yang pertama.`);
+  for(let i=0;i<use.length;i++) await handleFile(use[i],ts[i]);
+}
 $('#hot').addEventListener('click',e=>{ const b=e.target.closest('[data-hs]'); if(b) pick(b.dataset.hs); });
 $('#ctl').addEventListener('click',async e=>{
   const u=e.target.closest('[data-up]'), r=e.target.closest('[data-rm]'), v=e.target.closest('[data-view]');
   if(u) pick(u.dataset.up);
-  if(r) removePhoto({kind:'day',d:curDay,k:r.dataset.rm});
+  if(r&&await ask(`Hapus ${r.dataset.rm==='s'?'foto serah terima dinas':'foto kegiatan'} tanggal ${fmtISO(isoDay(curDay))}?`)) removePhoto({kind:'day',d:curDay,k:r.dataset.rm});
   if(v){ const d=await imgData((cur().days[curDay]||{})[v.dataset.view]); if(d) showImage(d,(v.dataset.view==='s'?'Serah terima dinas ':'Foto kegiatan ')+fmtISO(isoDay(curDay))); }
   if(e.target.closest('[data-goberkas]')) showTab('berkas');
 });
 $('#ctl').addEventListener('input',e=>{ if(e.target.id==='d-lbl'){ cur().days[curDay].lbl=e.target.value; qDayLater(curDay); renderPreview(); resetResult(); } });
 $('#ctl').addEventListener('change',e=>{ if(e.target.id==='d-ref'){ cur().days[curDay].ref=e.target.value?+e.target.value:undefined; qDays([curDay]); refreshHarian(); resetResult(); } });
-$('#upmsg').addEventListener('click',e=>{
+$('#upmsg').addEventListener('click',async e=>{
   const b=e.target.closest('[data-um]'); if(!b) return; const o=cur().days[curDay], a=b.dataset.um;
   if(a==='next'){ goDay(curDay+1); return; }
   if(a==='rost'){ setType(curDay,o.rt); if(o.rt==='LAINNYA') o.lbl=o.rl||o.lbl||''; qDays([curDay]); lastSaved=null; refreshHarian(); renderSched(); resetResult(); return; }
   if(a==='ok'){ o.gok=true; qDays([curDay]); refreshHarian(); resetResult(); }
-  if(a==='rm'){ removePhoto({kind:'day',d:curDay,k:'g'}); }
+  if(a==='rm'){ if(await ask(`Hapus foto kegiatan tanggal ${fmtISO(isoDay(curDay))}?`)) removePhoto({kind:'day',d:curDay,k:'g'}); }
 });
 $('#b-apply').addEventListener('click',()=>{
   const a=Math.max(1,+$('#b-from').value||1), b=Math.min(nDays(),+$('#b-to').value||1), t=$('#b-type').value, L=[];
@@ -1128,42 +1180,33 @@ const FILES = [
 ];
 function renderFiles(){
   const f=cur().files, box=$('#files');
-  const slot=(k,l)=>`<div class="fslot" data-fk="${k}"><b>${l}</b><div class="pv">${f[k]?`<img alt="Pratinjau ${l}" data-ref="${f[k]}">`:'Belum ada'}</div><div class="fbtns"><button class="btn sm" type="button" data-fpick="${k}">${f[k]?'Ganti':'Unggah'}</button>${f[k]?`<button class="btn sm" type="button" data-fdel="${k}">Hapus</button>`:''}</div></div>`;
-  box.innerHTML = FILES.map(x=>`<div class="card fcard fcard2" data-fbase="${x.k}">
-    <div><h3>${x.t}</h3><p>${(f[x.k]&&isTmp(f[x.k]))||(f[x.k+'2']&&isTmp(f[x.k+'2']))?'Mengunggah ke cloud…':x.p} Boleh 2 foto: pilih dua file sekaligus, atau seret keduanya ke kotak ini.</p></div>
-    <div class="fslots">${slot(x.k,'Foto 1')}${slot(x.k+'2','Foto 2 (opsional)')}</div>
-    <div class="fbtns"><button class="btn sm pri" type="button" data-fmulti="${x.k}">Unggah 1 atau 2 foto sekaligus</button></div></div>`).join('');
+  box.innerHTML = FILES.map(x=>`<div class="card fcard">
+    <div class="pv">${f[x.k]?`<img alt="Pratinjau ${x.t}" data-ref="${f[x.k]}">`:'Belum ada'}</div>
+    <div><h3>${x.t}</h3><p>${f[x.k]&&isTmp(f[x.k])?'Mengunggah ke cloud…':x.p}</p><div class="fbtns">
+      <button class="btn sm" type="button" data-fpick="${x.k}">${f[x.k]?'Ganti foto':'Unggah foto'}</button>
+      ${f[x.k]?`<button class="btn sm" type="button" data-fdel="${x.k}">Hapus</button>`:''}</div></div></div>`).join('');
   hydrate(box);
 }
-/* urutan kotak yang diisi: dari kotak yang diketuk (satu kotak), atau kotak kosong dulu */
-function fileKeys(base,start){
-  const f=cur().files, ks=[base,base+'2'];
-  if(start) return start===base?ks:[start];
-  return ks.filter(k=>!f[k]).concat(ks.filter(k=>f[k]));
-}
-async function putFiles(fs,keys){
-  const use=fs.slice(0,keys.length);
-  if(fs.length>use.length) toast(`Satu berkas maksimal ${keys.length>1?'2':'1'} foto. Dipakai ${use.length} yang pertama.`);
-  for(let i=0;i<use.length;i++) await handleFile(use[i],{kind:'file',k:keys[i]});
-}
-function openPicker(t){ target=t; $('#picker').multiple=(t.kind==='file'||t.kind==='filemulti'); $('#picker').click(); }
-$('#files').addEventListener('click',e=>{
-  const p=e.target.closest('[data-fpick]'), m=e.target.closest('[data-fmulti]'), d=e.target.closest('[data-fdel]');
+$('#files').addEventListener('click',async e=>{
+  const p=e.target.closest('[data-fpick]'), d=e.target.closest('[data-fdel]');
   if(p) openPicker({kind:'file',k:p.dataset.fpick});
-  if(m) openPicker({kind:'filemulti',base:m.dataset.fmulti});
-  if(d) removePhoto({kind:'file',k:d.dataset.fdel});
+  if(d&&await ask(`Hapus ${FILES.find(x=>x.k===d.dataset.fdel).t.toLowerCase()}?`)) removePhoto({kind:'file',k:d.dataset.fdel});
 });
+function nslot(n,k,l){
+  const r=k===2?n.img2:n.img;
+  return `<div class="nslot" data-nid="${n.id}" data-nn="${k}"><b>${l}</b><div class="pv">${r?`<img alt="${l}" data-ref="${r}">`:'Belum ada'}</div><div class="fbtns"><button class="btn sm" type="button" data-npick="${n.id}" data-nn="${k}">${r?'Ganti':'Unggah'}</button>${r?`<button class="btn sm" type="button" data-nrm="${n.id}" data-nn="${k}">Hapus</button>`:''}</div></div>`;
+}
 function renderNotes(){
   const L=cur().notes, box=$('#notes');
   box.innerHTML = L.length ? L.map((n,i)=>`<div class="card" data-nid="${n.id}">
-    <div class="nh"><h3>Halaman keterangan ${i+1}</h3><span class="chip ${n.img?'ok':'warn'}">${n.img?(isTmp(n.img)?'Mengunggah…':'Foto ada'):'Foto belum ada'}</span></div>
+    <div class="nh"><h3>Halaman keterangan ${i+1}</h3><span class="chip ${n.img?'ok':'warn'}">${n.img?((isTmp(n.img)||(n.img2&&isTmp(n.img2)))?'Mengunggah…':(n.img2?'2 foto ada':'Foto ada')):'Foto belum ada'}</span></div>
     <div class="nbody">
       <div class="nfields">
         <div><label for="nt-${n.id}">Judul merah (boleh kosong)</label><input type="text" id="nt-${n.id}" data-nf="title" value="${esc(n.title)}" placeholder="Contoh: CUTI TAHUNAN" autocomplete="off"></div>
         <div><label for="nx-${n.id}">Keterangan di kolom kiri</label><textarea id="nx-${n.id}" data-nf="text" rows="5" placeholder="Contoh:&#10;SK MUTASI&#10;THT ..............&#10;KE ..............">${esc(n.text)}</textarea></div>
       </div>
-      <div class="nimg"><div class="pv">${n.img?`<img alt="Foto keterangan ${i+1}" data-ref="${n.img}">`:'Belum ada foto'}</div>
-        <button class="btn sm" type="button" data-npick="${n.id}">${n.img?'Ganti foto':'Unggah foto'}</button></div>
+      <div class="nimgs" data-nid="${n.id}"><div class="nslots">${nslot(n,1,'Dokumen 1')}${nslot(n,2,'Dokumen 2 (opsional)')}</div>
+        <button class="btn sm pri" type="button" data-nmulti="${n.id}">Unggah 1 atau 2 dokumen sekaligus</button></div>
     </div>
     <div class="nact"><button class="btn sm" type="button" data-nview="${n.id}">Lihat halaman</button><button class="btn sm" type="button" data-ndel="${n.id}">Hapus halaman</button></div>
   </div>`).join('') : `<div class="card"><p class="note" style="margin:0">Belum ada halaman keterangan. Tambahkan bila bulan ini ada cuti, diklat, izin sakit, atau kegiatan lain yang perlu dibuktikan.</p></div>`;
@@ -1178,15 +1221,21 @@ $('#notes').addEventListener('input',e=>{
   const id=+c.dataset.nid, n=cur().notes.find(n=>n.id===id); n[f]=e.target.value; qNoteLater(id); resetResult();
 });
 $('#notes').addEventListener('click',async e=>{
-  const p=e.target.closest('[data-npick]'), v=e.target.closest('[data-nview]'), d=e.target.closest('[data-ndel]');
-  if(p) openPicker({kind:'note',id:+p.dataset.npick});
+  const p=e.target.closest('[data-npick]'), m=e.target.closest('[data-nmulti]'), r=e.target.closest('[data-nrm]'), v=e.target.closest('[data-nview]'), d=e.target.closest('[data-ndel]');
+  if(p) openPicker({kind:'note',id:+p.dataset.npick,n:+p.dataset.nn||1});
+  if(m) openPicker({kind:'notemulti',id:+m.dataset.nmulti});
+  if(r){
+    const i=cur().notes.findIndex(n=>n.id===+r.dataset.nrm);
+    if(await ask(`Hapus dokumen ${r.dataset.nn} di halaman keterangan ${i+1}?`)) removePhoto({kind:'note',id:+r.dataset.nrm,n:+r.dataset.nn});
+  }
   if(v){
     const n=cur().notes.find(n=>n.id===+v.dataset.nview), i=cur().notes.indexOf(n);
     const c=document.createElement('canvas'); c.width=W*S; c.height=H*S; const x=c.getContext('2d'); x.scale(S,S); await drawNote(x,n);
     showImage(c.toDataURL('image/jpeg',.9),`Halaman keterangan ${i+1}`);
   }
   if(d){
-    if(d.dataset.arm!=='1'){ d.dataset.arm='1'; d.textContent='Yakin hapus?'; setTimeout(()=>{ if(d.isConnected){ d.dataset.arm=''; d.textContent='Hapus halaman'; } },3500); return; }
+    const i=cur().notes.findIndex(n=>n.id===+d.dataset.ndel);
+    if(!(await ask(`Hapus Halaman keterangan ${i+1} beserta foto dan tulisannya? Tindakan ini tidak bisa dibatalkan.`))) return;
     const id=+d.dataset.ndel, mo=cur(), mk=key();
     mo.notes=mo.notes.filter(n=>n.id!==id);
     for(const k in mo.days) if(mo.days[k].ref===id) delete mo.days[k].ref;
@@ -1199,7 +1248,7 @@ $('#notes').addEventListener('click',async e=>{
 async function handleFile(f,t){
   if(!f||!t) return;
   try{
-    const edge = t.kind==='day' ? (t.k==='s'?3000:1200) : t.kind==='file' ? FILES.find(x=>x.k===t.k.replace(/2$/,'')).max : 2000;
+    const edge = t.kind==='day' ? (t.k==='s'?3000:1200) : t.kind==='file' ? FILES.find(x=>x.k===t.k).max : 2000;
     const url=await shrink(f,edge,t.kind==='day'&&t.k==='g'?.8:(t.kind==='day'&&t.k==='s'?.95:.85));
     const gdate=(t.kind==='day'&&t.k==='g') ? await exifDate(f) : '';
     storePhoto(t,url,gdate);
@@ -1208,19 +1257,19 @@ async function handleFile(f,t){
 $('#picker').addEventListener('change',async e=>{
   const fs=[...e.target.files]; e.target.value=''; if(!fs.length||!target) return;
   const t=target; target=null;
-  if(t.kind==='filemulti') await putFiles(fs,fileKeys(t.base,''));
-  else if(t.kind==='file') await putFiles(fs,fileKeys(t.k.replace(/2$/,''),t.k));
+  if(t.kind==='notemulti') await putMany(fs,noteTargets(t.id,0,fs.length));
+  else if(t.kind==='note') await putMany(fs,noteTargets(t.id,t.n||1));
   else await handleFile(fs[0],t);
 });
 /* seret file ke kotak unggah: kotak harian, area pratinjau, kartu berkas, foto keterangan */
-const DZ='.upc,.hs,.fslot,.fcard,.nimg';
+const DZ='.upc,.hs,.fcard,.nslot,.nimgs';
 function dzTarget(z){
   let b;
   if(z.matches('.hs')) return {kind:'day',d:curDay,k:z.dataset.hs};
   if(z.matches('.upc')&&(b=z.querySelector('[data-up]'))) return {kind:'day',d:curDay,k:b.dataset.up};
-  if(z.matches('.fslot')) return {kind:'file',k:z.dataset.fk};
-  if(z.matches('.fcard')) return {kind:'filemulti',base:z.dataset.fbase};
-  if(z.matches('.nimg')&&(b=z.querySelector('[data-npick]'))) return {kind:'note',id:+b.dataset.npick};
+  if(z.matches('.fcard')&&(b=z.querySelector('[data-fpick]'))) return {kind:'file',k:b.dataset.fpick};
+  if(z.matches('.nslot')) return {kind:'note',id:+z.dataset.nid,n:+z.dataset.nn};
+  if(z.matches('.nimgs')) return {kind:'notemulti',id:+z.dataset.nid};
   return null;
 }
 const hasFiles=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
@@ -1237,8 +1286,8 @@ document.addEventListener('drop',async e=>{
   const z=e.target.closest&&e.target.closest(DZ), t=z&&dzTarget(z); if(!t) return;
   const fs=[...e.dataTransfer.files], img=fs.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
   if(!img.length){ toast('Hanya file gambar (foto atau PNG) yang bisa diunggah.'); return; }
-  if(t.kind==='filemulti') return putFiles(img,fileKeys(t.base,''));
-  if(t.kind==='file') return putFiles(img,fileKeys(t.k.replace(/2$/,''),t.k));
+  if(t.kind==='notemulti') return putMany(img,noteTargets(t.id,0,img.length));
+  if(t.kind==='note') return putMany(img,noteTargets(t.id,t.n||1));
   if(img.length>1) toast('Satu kotak satu foto. Dipakai: '+img[0].name);
   await handleFile(img[0],t);
 });
@@ -1327,12 +1376,9 @@ async function drawCover(x){
 async function drawPhotoPage(x,title,ref,box,trim){
   x.fillStyle='#fff'; x.fillRect(0,0,W,H);
   x.fillStyle='#000'; x.textAlign='center'; x.textBaseline='middle'; x.font='bold 40px '+FONT; x.fillText(title,728,85);
-  const refs=Array.isArray(ref)?ref:[ref], boxes=Array.isArray(ref)?box:[box];   // dua foto: dua kotak berdampingan
-  for(let i=0;i<refs.length;i++){
-    let img=await loadImg(refs[i]); if(img&&trim) img=await trimmedImg(img);
-    let bx=boxes[i]; if(typeof bx==='function') bx=bx(img);
-    if(img) putImg(x,img,...bx,false,false); else missingBox(x,...bx,'Belum diunggah');
-  }
+  let img=await loadImg(ref); if(img&&trim) img=await trimmedImg(img);
+  if(typeof box==='function') box=box(img);
+  if(img) putImg(x,img,...box,false,false); else missingBox(x,...box,'Belum diunggah');
 }
 function frame(x,x0,y0,x1,y1){ x.strokeStyle='#000'; x.lineWidth=1.6; x.strokeRect(x0,y0,x1-x0,y1-y0); }
 function vline(x,px,y0,y1){ x.beginPath(); x.moveTo(px,y0); x.lineTo(px,y1); x.stroke(); }
@@ -1398,23 +1444,26 @@ async function drawNote(x,n){
   const L=wrap(x,n.text||'',232); L.forEach((s,i)=>x.fillText(s,149,50+i*23));
   if((n.title||'').trim()){ x.fillStyle='#e00000'; x.font='bold 24px '+FONT; x.fillText(n.title.trim(),858,50); }
   const img=await loadImg(n.img);
-  framedPhoto(x,img,388,118,967,607,false,'Foto belum diunggah');
+  if(n.img2){   // dua dokumen berdampingan
+    const img2=await loadImg(n.img2);
+    framedPhoto(x,img,388,118,474,607,false,'Foto belum diunggah');
+    framedPhoto(x,img2,881,118,474,607,false,'Foto gagal dimuat');
+  } else framedPhoto(x,img,388,118,967,607,false,'Foto belum diunggah');
 }
 function pageList(){
   const mo=cur(), L=[];
   L.push({n:'Sampul',draw:drawCover});
-  const c2=mo.files.card2, a2=mo.files.absen2;
-  L.push({n:'Smartcard',draw:x=>drawPhotoPage(x,'FOTO SMARTCARD',c2?[mo.files.card,c2]:mo.files.card,c2?[[60,190,650,560],[746,190,650,560]]:[360,190,736,560])});
-  L.push({n:'Absensi',draw:x=>drawPhotoPage(x,'ABSENSI/DAFTAR HADIR BULAN '+MONTHS[state.m-1]+' '+state.y,a2?[mo.files.absen,a2]:mo.files.absen,a2?[hugFit(385,462,650,690,[60,120,650,680]),hugFit(1071,462,650,690,[746,120,650,680])]:hugFit(728,462,1400,690,[60,120,1336,680]),true)});
+  L.push({n:'Smartcard',draw:x=>drawPhotoPage(x,'FOTO SMARTCARD',mo.files.card,[360,190,736,560])});
+  L.push({n:'Absensi',draw:x=>drawPhotoPage(x,'ABSENSI/DAFTAR HADIR BULAN '+MONTHS[state.m-1]+' '+state.y,mo.files.absen,hugFit(728,462,1400,690,[60,120,1336,680]),true)});
   for(let d=1; d<=nDays(); d++){ const o=mo.days[d]; if(!o||!o.t) continue; L.push({n:pad(d)+' '+o.t,draw:x=>drawDay(x,d)}); }
   mo.notes.forEach((n,i)=>L.push({n:'Keterangan '+(i+1),draw:x=>drawNote(x,n)}));
   return L;
 }
 function collectRefs(){
   const mo=cur(), set=new Set();
-  [mo.files.card,mo.files.card2,mo.files.absen,mo.files.absen2].forEach(r=>{ if(r) set.add(r); });
+  [mo.files.card,mo.files.absen].forEach(r=>{ if(r) set.add(r); });
   for(let d=1; d<=nDays(); d++){ const o=mo.days[d]; if(o&&o.t&&TYPES[o.t].dinas){ if(o.s) set.add(o.s); if(o.g) set.add(o.g); } }
-  mo.notes.forEach(n=>{ if(n.img) set.add(n.img); });
+  mo.notes.forEach(n=>{ if(n.img) set.add(n.img); if(n.img2) set.add(n.img2); });
   return [...set];
 }
 async function pool(items,n,fn){
