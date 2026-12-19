@@ -158,7 +158,10 @@ details summary{cursor:pointer;font-weight:700}
 .lb[hidden]{display:none}
 .lb .bar2{display:flex;justify-content:space-between;align-items:center;color:#fff;gap:10px}
 .lb .bar2 .btn{background:#ffffff1f;color:#fff;border-color:#ffffff40}
-.lb .imgwrap{min-height:0;display:grid;place-items:center;overflow:auto}
+.lb .imgwrap{min-height:0;display:grid;place-items:center;overflow:hidden;touch-action:none}
+.lb .bar2{flex-wrap:wrap}
+.lbz{display:flex;gap:6px;align-items:center;font-size:13px}
+.lb img{transform-origin:center;user-select:none;-webkit-user-drag:none;will-change:transform}
 .lb img{max-width:100%;max-height:100%;background:#fff;border-radius:4px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;z-index:40;max-width:90%;font-size:14px}
 #toast[hidden]{display:none}
@@ -182,6 +185,13 @@ header.top .hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-co
 #busy{position:fixed;inset:0;z-index:20;background:rgba(16,17,38,.45);display:grid;place-items:center;color:#fff;font-weight:700}
 .um.info{background:var(--soft);color:var(--fg)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.fcard.fcard2{grid-template-columns:1fr;align-items:start}
+.fslots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fslot{border:1.5px dashed var(--line);border-radius:12px;padding:10px;display:grid;gap:8px}
+.fslot b{font-size:13px}
+.fcard2 .pv{aspect-ratio:4/3;width:100%}
+.dz{outline:2px dashed var(--fg)!important;outline-offset:-3px;background:var(--soft)!important}
+.hs.dz{background:rgba(42,45,122,.18)!important}
 .period{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:760px;margin-bottom:12px;padding:10px 12px}
 .period .pl{font-size:13px;margin-right:2px}
 .period select{width:auto;flex:1 1 110px;max-width:170px;padding:7px 9px;font-size:15px}
@@ -312,8 +322,6 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <p class="sub">Hasilnya berformat 16:9 seperti PPT bulan lalu. Foto dikecilkan otomatis.</p>
     <div class="card">
       <ul class="check" id="checks"></ul>
-      <label class="chk" for="o-full"><input type="checkbox" id="o-full"> Lampirkan serah terima ukuran penuh di akhir laporan</label>
-      <p class="note" style="margin:4px 0 12px">Menambah satu halaman A4 per hari dinas. Ukuran file hampir tidak bertambah. Berguna bila PDF dibaca tanpa di-zoom.</p>
       <div class="actions">
         <button class="btn pri" id="mk" type="button">Buat PDF</button>
       </div>
@@ -455,8 +463,8 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
   </div>
 </div>
 <div class="lb" id="lb" hidden>
-  <div class="bar2"><span id="lbT"></span><button class="btn sm" id="lbX" type="button">Tutup</button></div>
-  <div class="imgwrap"><img id="lbImg" alt="Halaman laporan"></div>
+  <div class="bar2"><span id="lbT"></span><span class="lbz" title="Ctrl + scroll, cubit, atau tombol +/- untuk memperbesar. Seret untuk menggeser. Klik dua kali untuk zoom cepat."><button class="btn sm" id="lbMin" type="button" aria-label="Perkecil">&minus;</button><span id="lbPct">100%</span><button class="btn sm" id="lbPlus" type="button" aria-label="Perbesar">+</button><button class="btn sm" id="lbFit" type="button">Pas layar</button></span><button class="btn sm" id="lbX" type="button">Tutup</button></div>
+  <div class="imgwrap" id="lbWrap"><img id="lbImg" alt="Halaman laporan" draggable="false"></div>
 </div>
 <div id="toast" role="status" hidden></div>
 <input type="file" id="picker" accept="image/*" hidden>
@@ -542,7 +550,7 @@ const state = {
                  : {nama:'AKHMAD FADLI',nipp:'53595',jabatan:'PPKA',unit:'UPT STASIUN BESAR C KETAPANG',daop:'9 JEMBER',abbr:'STA.KETAPANG'},
   y: CLOUD ? nowD.getFullYear() : 2026,
   m: CLOUD ? nowD.getMonth()+1 : 10,
-  months:{}, nipp:'', token:'', sid:'', profiles:[], stasiun:[], office:false, full:false
+  months:{}, nipp:'', token:'', sid:'', profiles:[], stasiun:[], office:false
 };
 const key = () => state.y+'-'+pad(state.m);
 function cur(){ return state.months[key()] || (state.months[key()] = {days:{},files:{},notes:[]}); }
@@ -1042,10 +1050,53 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft') goDay(curDay-1); if(e.key==='ArrowRight') goDay(curDay+1);
 });
 $('#d-type').addEventListener('change',e=>{ setType(curDay,e.target.value); qDays([curDay]); lastSaved=null; refreshHarian(); renderSched(); resetResult(); });
-function showImage(src,title){ $('#lbImg').src=src; $('#lbT').textContent=title; $('#lb').hidden=false; }
+const LB={k:1,x:0,y:0,max:10,pts:new Map(),pan:null,pinch:null};
+function lbApply(){
+  const im=$('#lbImg'), w=$('#lbWrap');
+  const mx=Math.max(0,(im.offsetWidth*LB.k-w.clientWidth)/2), my=Math.max(0,(im.offsetHeight*LB.k-w.clientHeight)/2);
+  LB.x=Math.min(mx,Math.max(-mx,LB.x)); LB.y=Math.min(my,Math.max(-my,LB.y));
+  im.style.transform=`translate(${LB.x}px,${LB.y}px) scale(${LB.k})`;
+  im.style.cursor=LB.k>1?(LB.pan?'grabbing':'grab'):'zoom-in'; $('#lbPct').textContent=Math.round(LB.k*100)+'%';
+}
+function lbReset(){ LB.k=1; LB.x=0; LB.y=0; LB.pts.clear(); LB.pan=LB.pinch=null; lbApply(); }
+function lbZoom(nk,cx,cy){
+  nk=Math.min(LB.max,Math.max(1,nk)); const r=$('#lbWrap').getBoundingClientRect();
+  if(cx==null){ cx=r.left+r.width/2; cy=r.top+r.height/2; }
+  const px=cx-(r.left+r.width/2), py=cy-(r.top+r.height/2), q=nk/LB.k;
+  LB.x=px-q*(px-LB.x); LB.y=py-q*(py-LB.y); LB.k=nk; lbApply();
+}
+function showImage(src,title){ $('#lbImg').src=src; $('#lbT').textContent=title; lbReset(); $('#lb').hidden=false; }
+/* Ctrl+scroll (dan scroll biasa) memperbesar foto, bukan halaman */
+$('#lb').addEventListener('wheel',e=>{
+  e.preventDefault();
+  if(!e.target.closest('#lbWrap')) return;
+  const d=e.deltaY*(e.deltaMode===1?16:1);
+  lbZoom(LB.k*Math.exp(-d*(e.ctrlKey?0.0025:0.0015)),e.clientX,e.clientY);
+},{passive:false});
+document.addEventListener('keydown',e=>{
+  if($('#lb').hidden) return;
+  if(e.key==='Escape'){ $('#lbX').click(); return; }
+  if(e.key==='+'||e.key==='='){ e.preventDefault(); lbZoom(LB.k*1.3); }
+  else if(e.key==='-'||e.key==='_'){ e.preventDefault(); lbZoom(LB.k/1.3); }
+  else if(e.key==='0'){ e.preventDefault(); lbReset(); }
+},true);
+$('#lbPlus').addEventListener('click',()=>lbZoom(LB.k*1.4)); $('#lbMin').addEventListener('click',()=>lbZoom(LB.k/1.4)); $('#lbFit').addEventListener('click',lbReset);
+$('#lbWrap').addEventListener('dblclick',e=>{ if(LB.k>1) lbReset(); else lbZoom(2.5,e.clientX,e.clientY); });
+$('#lbWrap').addEventListener('pointerdown',e=>{
+  $('#lbWrap').setPointerCapture(e.pointerId); LB.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(LB.pts.size===2){ const [a,b]=[...LB.pts.values()]; LB.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:LB.k}; LB.pan=null; }
+  else if(LB.k>1) LB.pan={sx:e.clientX,sy:e.clientY,x:LB.x,y:LB.y};
+  lbApply();
+});
+$('#lbWrap').addEventListener('pointermove',e=>{
+  if(!LB.pts.has(e.pointerId)) return; LB.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(LB.pinch&&LB.pts.size===2){ const [a,b]=[...LB.pts.values()], d=Math.hypot(a.x-b.x,a.y-b.y); lbZoom(LB.pinch.k*d/LB.pinch.d,(a.x+b.x)/2,(a.y+b.y)/2); }
+  else if(LB.pan){ LB.x=LB.pan.x+e.clientX-LB.pan.sx; LB.y=LB.pan.y+e.clientY-LB.pan.sy; lbApply(); }
+});
+['pointerup','pointercancel'].forEach(ev=>$('#lbWrap').addEventListener(ev,e=>{ LB.pts.delete(e.pointerId); LB.pinch=null; LB.pan=null; lbApply(); }));
 $('#zoom').addEventListener('click',()=>showImage($('#pv').toDataURL('image/jpeg',.9),`Pratinjau ${fmtISO(isoDay(curDay))}`));
 let target=null;
-function pick(k){ target={kind:'day',d:curDay,k}; $('#picker').click(); }
+function pick(k){ openPicker({kind:'day',d:curDay,k}); }
 $('#hot').addEventListener('click',e=>{ const b=e.target.closest('[data-hs]'); if(b) pick(b.dataset.hs); });
 $('#ctl').addEventListener('click',async e=>{
   const u=e.target.closest('[data-up]'), r=e.target.closest('[data-rm]'), v=e.target.closest('[data-view]');
@@ -1077,16 +1128,29 @@ const FILES = [
 ];
 function renderFiles(){
   const f=cur().files, box=$('#files');
-  box.innerHTML = FILES.map(x=>`<div class="card fcard">
-    <div class="pv">${f[x.k]?`<img alt="Pratinjau ${x.t}" data-ref="${f[x.k]}">`:'Belum ada'}</div>
-    <div><h3>${x.t}</h3><p>${f[x.k]&&isTmp(f[x.k])?'Mengunggah ke cloud…':x.p}</p><div class="fbtns">
-      <button class="btn sm" type="button" data-fpick="${x.k}">${f[x.k]?'Ganti foto':'Unggah foto'}</button>
-      ${f[x.k]?`<button class="btn sm" type="button" data-fdel="${x.k}">Hapus</button>`:''}</div></div></div>`).join('');
+  const slot=(k,l)=>`<div class="fslot" data-fk="${k}"><b>${l}</b><div class="pv">${f[k]?`<img alt="Pratinjau ${l}" data-ref="${f[k]}">`:'Belum ada'}</div><div class="fbtns"><button class="btn sm" type="button" data-fpick="${k}">${f[k]?'Ganti':'Unggah'}</button>${f[k]?`<button class="btn sm" type="button" data-fdel="${k}">Hapus</button>`:''}</div></div>`;
+  box.innerHTML = FILES.map(x=>`<div class="card fcard fcard2" data-fbase="${x.k}">
+    <div><h3>${x.t}</h3><p>${(f[x.k]&&isTmp(f[x.k]))||(f[x.k+'2']&&isTmp(f[x.k+'2']))?'Mengunggah ke cloud…':x.p} Boleh 2 foto: pilih dua file sekaligus, atau seret keduanya ke kotak ini.</p></div>
+    <div class="fslots">${slot(x.k,'Foto 1')}${slot(x.k+'2','Foto 2 (opsional)')}</div>
+    <div class="fbtns"><button class="btn sm pri" type="button" data-fmulti="${x.k}">Unggah 1 atau 2 foto sekaligus</button></div></div>`).join('');
   hydrate(box);
 }
+/* urutan kotak yang diisi: dari kotak yang diketuk (satu kotak), atau kotak kosong dulu */
+function fileKeys(base,start){
+  const f=cur().files, ks=[base,base+'2'];
+  if(start) return start===base?ks:[start];
+  return ks.filter(k=>!f[k]).concat(ks.filter(k=>f[k]));
+}
+async function putFiles(fs,keys){
+  const use=fs.slice(0,keys.length);
+  if(fs.length>use.length) toast(`Satu berkas maksimal ${keys.length>1?'2':'1'} foto. Dipakai ${use.length} yang pertama.`);
+  for(let i=0;i<use.length;i++) await handleFile(use[i],{kind:'file',k:keys[i]});
+}
+function openPicker(t){ target=t; $('#picker').multiple=(t.kind==='file'||t.kind==='filemulti'); $('#picker').click(); }
 $('#files').addEventListener('click',e=>{
-  const p=e.target.closest('[data-fpick]'), d=e.target.closest('[data-fdel]');
-  if(p){ target={kind:'file',k:p.dataset.fpick}; $('#picker').click(); }
+  const p=e.target.closest('[data-fpick]'), m=e.target.closest('[data-fmulti]'), d=e.target.closest('[data-fdel]');
+  if(p) openPicker({kind:'file',k:p.dataset.fpick});
+  if(m) openPicker({kind:'filemulti',base:m.dataset.fmulti});
   if(d) removePhoto({kind:'file',k:d.dataset.fdel});
 });
 function renderNotes(){
@@ -1115,7 +1179,7 @@ $('#notes').addEventListener('input',e=>{
 });
 $('#notes').addEventListener('click',async e=>{
   const p=e.target.closest('[data-npick]'), v=e.target.closest('[data-nview]'), d=e.target.closest('[data-ndel]');
-  if(p){ target={kind:'note',id:+p.dataset.npick}; $('#picker').click(); }
+  if(p) openPicker({kind:'note',id:+p.dataset.npick});
   if(v){
     const n=cur().notes.find(n=>n.id===+v.dataset.nview), i=cur().notes.indexOf(n);
     const c=document.createElement('canvas'); c.width=W*S; c.height=H*S; const x=c.getContext('2d'); x.scale(S,S); await drawNote(x,n);
@@ -1132,15 +1196,51 @@ $('#notes').addEventListener('click',async e=>{
 });
 
 /* ---------- pemilih foto ---------- */
-$('#picker').addEventListener('change',async e=>{
-  const f=e.target.files[0]; e.target.value=''; if(!f||!target) return;
-  const t=target; target=null;
+async function handleFile(f,t){
+  if(!f||!t) return;
   try{
-    const edge = t.kind==='day' ? (t.k==='s'?3000:1200) : t.kind==='file' ? FILES.find(x=>x.k===t.k).max : 2000;
+    const edge = t.kind==='day' ? (t.k==='s'?3000:1200) : t.kind==='file' ? FILES.find(x=>x.k===t.k.replace(/2$/,'')).max : 2000;
     const url=await shrink(f,edge,t.kind==='day'&&t.k==='g'?.8:(t.kind==='day'&&t.k==='s'?.95:.85));
     const gdate=(t.kind==='day'&&t.k==='g') ? await exifDate(f) : '';
     storePhoto(t,url,gdate);
   }catch(err){ toast('Foto tidak bisa dibaca. Coba pilih file gambar lain.'); }
+}
+$('#picker').addEventListener('change',async e=>{
+  const fs=[...e.target.files]; e.target.value=''; if(!fs.length||!target) return;
+  const t=target; target=null;
+  if(t.kind==='filemulti') await putFiles(fs,fileKeys(t.base,''));
+  else if(t.kind==='file') await putFiles(fs,fileKeys(t.k.replace(/2$/,''),t.k));
+  else await handleFile(fs[0],t);
+});
+/* seret file ke kotak unggah: kotak harian, area pratinjau, kartu berkas, foto keterangan */
+const DZ='.upc,.hs,.fslot,.fcard,.nimg';
+function dzTarget(z){
+  let b;
+  if(z.matches('.hs')) return {kind:'day',d:curDay,k:z.dataset.hs};
+  if(z.matches('.upc')&&(b=z.querySelector('[data-up]'))) return {kind:'day',d:curDay,k:b.dataset.up};
+  if(z.matches('.fslot')) return {kind:'file',k:z.dataset.fk};
+  if(z.matches('.fcard')) return {kind:'filemulti',base:z.dataset.fbase};
+  if(z.matches('.nimg')&&(b=z.querySelector('[data-npick]'))) return {kind:'note',id:+b.dataset.npick};
+  return null;
+}
+const hasFiles=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
+const dzClear=()=>document.querySelectorAll('.dz').forEach(x=>x.classList.remove('dz'));
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{
+  if(!hasFiles(e)) return; e.preventDefault();
+  const z=e.target.closest&&e.target.closest(DZ); dzClear();
+  if(z&&dzTarget(z)){ z.classList.add('dz'); e.dataTransfer.dropEffect='copy'; } else e.dataTransfer.dropEffect='none';
+}));
+document.addEventListener('dragleave',e=>{ if(!e.relatedTarget) dzClear(); });
+document.addEventListener('dragend',dzClear);
+document.addEventListener('drop',async e=>{
+  if(!hasFiles(e)) return; e.preventDefault(); dzClear();
+  const z=e.target.closest&&e.target.closest(DZ), t=z&&dzTarget(z); if(!t) return;
+  const fs=[...e.dataTransfer.files], img=fs.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  if(!img.length){ toast('Hanya file gambar (foto atau PNG) yang bisa diunggah.'); return; }
+  if(t.kind==='filemulti') return putFiles(img,fileKeys(t.base,''));
+  if(t.kind==='file') return putFiles(img,fileKeys(t.k.replace(/2$/,''),t.k));
+  if(img.length>1) toast('Satu kotak satu foto. Dipakai: '+img[0].name);
+  await handleFile(img[0],t);
 });
 
 /* ---------- cek kelengkapan ---------- */
@@ -1227,9 +1327,12 @@ async function drawCover(x){
 async function drawPhotoPage(x,title,ref,box,trim){
   x.fillStyle='#fff'; x.fillRect(0,0,W,H);
   x.fillStyle='#000'; x.textAlign='center'; x.textBaseline='middle'; x.font='bold 40px '+FONT; x.fillText(title,728,85);
-  let img=await loadImg(ref); if(img&&trim) img=await trimmedImg(img);
-  if(typeof box==='function') box=box(img);
-  if(img) putImg(x,img,...box,false,false); else missingBox(x,...box,'Belum diunggah');
+  const refs=Array.isArray(ref)?ref:[ref], boxes=Array.isArray(ref)?box:[box];   // dua foto: dua kotak berdampingan
+  for(let i=0;i<refs.length;i++){
+    let img=await loadImg(refs[i]); if(img&&trim) img=await trimmedImg(img);
+    let bx=boxes[i]; if(typeof bx==='function') bx=bx(img);
+    if(img) putImg(x,img,...bx,false,false); else missingBox(x,...bx,'Belum diunggah');
+  }
 }
 function frame(x,x0,y0,x1,y1){ x.strokeStyle='#000'; x.lineWidth=1.6; x.strokeRect(x0,y0,x1-x0,y1-y0); }
 function vline(x,px,y0,y1){ x.beginPath(); x.moveTo(px,y0); x.lineTo(px,y1); x.stroke(); }
@@ -1300,15 +1403,16 @@ async function drawNote(x,n){
 function pageList(){
   const mo=cur(), L=[];
   L.push({n:'Sampul',draw:drawCover});
-  L.push({n:'Smartcard',draw:x=>drawPhotoPage(x,'FOTO SMARTCARD',mo.files.card,[360,190,736,560])});
-  L.push({n:'Absensi',draw:x=>drawPhotoPage(x,'ABSENSI/DAFTAR HADIR BULAN '+MONTHS[state.m-1]+' '+state.y,mo.files.absen,hugFit(728,462,1400,690,[60,120,1336,680]),true)});
+  const c2=mo.files.card2, a2=mo.files.absen2;
+  L.push({n:'Smartcard',draw:x=>drawPhotoPage(x,'FOTO SMARTCARD',c2?[mo.files.card,c2]:mo.files.card,c2?[[60,190,650,560],[746,190,650,560]]:[360,190,736,560])});
+  L.push({n:'Absensi',draw:x=>drawPhotoPage(x,'ABSENSI/DAFTAR HADIR BULAN '+MONTHS[state.m-1]+' '+state.y,a2?[mo.files.absen,a2]:mo.files.absen,a2?[hugFit(385,462,650,690,[60,120,650,680]),hugFit(1071,462,650,690,[746,120,650,680])]:hugFit(728,462,1400,690,[60,120,1336,680]),true)});
   for(let d=1; d<=nDays(); d++){ const o=mo.days[d]; if(!o||!o.t) continue; L.push({n:pad(d)+' '+o.t,draw:x=>drawDay(x,d)}); }
   mo.notes.forEach((n,i)=>L.push({n:'Keterangan '+(i+1),draw:x=>drawNote(x,n)}));
   return L;
 }
 function collectRefs(){
   const mo=cur(), set=new Set();
-  [mo.files.card,mo.files.absen].forEach(r=>{ if(r) set.add(r); });
+  [mo.files.card,mo.files.card2,mo.files.absen,mo.files.absen2].forEach(r=>{ if(r) set.add(r); });
   for(let d=1; d<=nDays(); d++){ const o=mo.days[d]; if(o&&o.t&&TYPES[o.t].dinas){ if(o.s) set.add(o.s); if(o.g) set.add(o.g); } }
   mo.notes.forEach(n=>{ if(n.img) set.add(n.img); });
   return [...set];
@@ -1387,10 +1491,6 @@ $('#mk').addEventListener('click',async()=>{
       names.push(list[i].n);
     }
     const apx=[];
-    if(state.full){
-      const mo=cur();
-      for(let d=1; d<=nDays(); d++){ const o=mo.days[d]; if(o&&o.t&&TYPES[o.t].dinas&&o.s){ const img=await loadImg(o.s); if(img) apx.push({d,img,cap:`LAMPIRAN SERAH TERIMA DINAS - ${DAYN[dowOf(d)]}, ${pad(d)} ${MONTHS[state.m-1]} ${state.y} (${TYPES[o.t].label})`}); } }
-    }
     setMk('Menggabung menjadi PDF…'); await tick();
     const {jsPDF}=window.jspdf;
     const doc=new jsPDF({orientation:'landscape',unit:'px',format:[W,H],compress:true,hotfixes:['px_scaling']});
@@ -1421,12 +1521,11 @@ $('#mk').addEventListener('click',async()=>{
   }catch(err){ setMk('Gagal membuat PDF: '+(err&&err.message?err.message:'coba lagi.')); }
   btn.disabled=false;
 });
-$('#o-full').addEventListener('change',e=>{ state.full=e.target.checked; resetResult(); });
 $('#thumbs').addEventListener('click',e=>{
   const b=e.target.closest('[data-pg]'); if(!b||!built) return; const i=+b.dataset.pg;
   showImage(built.jpg[i],`Halaman ${i+1} dari ${built.jpg.length} · ${built.names[i]}`);
 });
-$('#lbX').addEventListener('click',()=>{ $('#lb').hidden=true; $('#lbImg').removeAttribute('src'); });
+$('#lbX').addEventListener('click',()=>{ $('#lb').hidden=true; $('#lbImg').removeAttribute('src'); lbReset(); });
 $('#dl').addEventListener('click',async()=>{
   if(!built) return;
   try{
