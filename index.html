@@ -1627,11 +1627,11 @@ $('#send').addEventListener('click',async()=>{
 });
 
 /* ---------- masuk, keluar, admin ---------- */
-function remember(){ try{ if(localStorage.getItem('imo.sess')) localStorage.setItem('imo.sess',JSON.stringify({nipp:state.nipp,token:state.token,sid:state.sid})); }catch(e){} }
+function remember(){ if(state.helper) return; try{ if(localStorage.getItem('imo.sess')) localStorage.setItem('imo.sess',JSON.stringify({nipp:state.nipp,token:state.token,sid:state.sid})); }catch(e){} }
 async function afterLogin(r,nipp,keep){
   state.profile=r.profile; state.nipp=nipp; state.token=r.token; state.office=!!r.kantor;
   state.sid=r.profile.sid||''; state.profiles=r.profiles||[]; state.stasiun=r.stasiun||[];
-  try{ if(keep) localStorage.setItem('imo.sess',JSON.stringify({nipp,token:r.token,sid:state.sid})); else localStorage.removeItem('imo.sess'); }catch(e){}
+  try{ if(state.helper){} else if(keep) localStorage.setItem('imo.sess',JSON.stringify({nipp,token:r.token,sid:state.sid})); else localStorage.removeItem('imo.sess'); }catch(e){}
   $('#who').textContent=`${r.profile.nama} · ${r.profile.nipp}`; renderStsel();
   $('#logout').hidden=false; $('#pinbox').hidden=false; $('#profNote').hidden=false; $('#demoBar').hidden=true;
   fillProfile(); $('#gate').hidden=true; showTab('harian');
@@ -1643,10 +1643,12 @@ function logout(force,msg){
     if((Q.list.length||Q.dead.length||pendingSet.size) && !outArm){ outArm=true; $('#logout').textContent='Masih ada yang belum terkirim. Ketuk lagi untuk keluar'; setTimeout(()=>{ outArm=false; $('#logout').textContent='Keluar'; },4000); return; }
   }
   outArm=false; $('#logout').textContent='Keluar';
-  try{ localStorage.removeItem('imo.sess'); }catch(e){}
+  try{ if(!state.helper) localStorage.removeItem('imo.sess'); }catch(e){}
+  const wasHelper=state.helper; state.helper=false;
   state.nipp=''; state.token=''; state.sid=''; state.profiles=[]; state.months={}; Q.list=[]; Q.dead=[]; pendingSet.clear(); dataMem.clear(); imgCache.clear(); idbClear();
   $('#logout').hidden=true; $('#pinbox').hidden=true; $('#stsel').hidden=true; $('#who').textContent='Laporan kegiatan pengoperasian bulanan'; setSync();
   $('#l-pin').value=''; $('#l-msg').textContent=msg||''; $('#gate').hidden=false; resetResult();
+  if(wasHelper){ try{ window.close(); }catch(e){} }
 }
 function pendingOut(){ return Q.list.length+Q.dead.length+pendingSet.size; }
 async function confirmLogout(why){
@@ -1691,7 +1693,7 @@ async function switchProfile(sid){
   if(Q.list.length||Q.dead.length||pendingSet.size){ toast('Masih ada foto yang belum terkirim. Tunggu sampai "Tersimpan di cloud", lalu pindah stasiun.'); renderStsel(); return; }
   $('#busy').hidden=false;
   try{
-    keepSess=!!localStorage.getItem('imo.sess');
+    keepSess=!state.helper&&!!localStorage.getItem('imo.sess');
     const r=await api('login',{nipp:state.nipp,token:state.token,sid});
     state.months={}; resetResult(); curDay=1;
     await afterLogin(r,state.nipp,keepSess);
@@ -1750,7 +1752,7 @@ $('#sa-form').addEventListener('submit',async e=>{
   try{
     const r=await api('addProfile',{...auth(),sid:'',stasiun:addGet(),jabatan:$('#sa-jab').value});
     $('#stadd').hidden=true; state.months={}; resetResult(); curDay=1;
-    await afterLogin(r,state.nipp,!!localStorage.getItem('imo.sess')); toast('Stasiun wakilan ditambahkan: '+r.profile.abbr+'.');
+    await afterLogin(r,state.nipp,!state.helper&&!!localStorage.getItem('imo.sess')); toast('Stasiun wakilan ditambahkan: '+r.profile.abbr+'.');
   }catch(err){ $('#sa-msg').textContent=(err&&err.message)||'Gagal.'; }
   b.disabled=false;
 });
@@ -1973,10 +1975,10 @@ async function stLoad(){
   try{
     const r=await api('adminStatus',{token:AD.token,month:mv}); ST.month=mv; ST.list=r.anggota; $('#s-msg').textContent='';
     const yes=v=>v?'<span style="color:#1a7f4b">✓</span>':'<span style="color:#c0392b">✗</span>';
-    let h=`<div class="rtab"><table><thead><tr><th>Nama</th><th>Stasiun</th><th>Jadwal</th><th>Foto dinas</th><th>Kartu</th><th>Absen</th><th>Ket.</th><th>PDF</th><th></th></tr></thead><tbody>`;
+    let h=`<div class="rtab"><table><thead><tr><th>Nama</th><th>Stasiun</th><th>Jadwal</th><th>Foto dinas</th><th>Kartu</th><th>Absen</th><th>Ket.</th><th>Link Drive</th><th>PDF</th><th></th></tr></thead><tbody>`;
     r.anggota.forEach((a,i)=>{
       const warn=[]; if(a.tgl) warn.push(a.tgl+' cek tanggal'); if(a.bukti) warn.push(a.bukti+' bukti kurang');
-      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span style="color:#c0392b">belum</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button>${a.pdf?` <button class="btn sm" type="button" data-getpdf="${i}">Unduh PDF</button>`:''}</td></tr>`;
+      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span style="color:#c0392b">belum</span>'}</td><td style="text-align:center">${a.pdf?`<button class="btn sm" type="button" data-getpdf="${i}">Download</button>`:'<span class="note">-</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button></td></tr>`;
     });
     h+=`</tbody></table></div>`;
     const sp=r.anggota.filter(a=>a.siap).length, kp=r.anggota.filter(a=>a.pdf).length;
@@ -2006,13 +2008,22 @@ $('#s-hasil').addEventListener('click',async e=>{
     if(all){ all.disabled=true; for(const a of ST.list){ if(!a.pdf) continue; await stGetPdf(a,t=>$('#s-msg').textContent=t); await sleep(700); } $('#s-msg').textContent='Semua PDF diunduh.'; all.disabled=false; }
     if(h){
       const a=ST.list[+h.dataset.help];
-      const r=await api('adminImpersonate',{token:AD.token,nipp:a.nipp,sid:a.sid});
-      const [y,m]=ST.month.split('-').map(Number); state.y=y; state.m=m; state.months={};
-      $('#adm').hidden=true; AD.token=''; $('#a-pin').value='';
-      await afterLogin(r,a.nipp,false);
-      if(r.terbatas) $('#pinbox').hidden=true;
-      $('#who').textContent=`Admin membantu: ${r.profile.nama} · ${r.profile.nipp} · ${r.profile.abbr}`;
-      toast('Kamu bekerja atas nama '+r.profile.nama+'. Tekan Keluar bila selesai.');
+      const w=window.open('about:blank','_blank');
+      try{
+        const r=await api('adminImpersonate',{token:AD.token,nipp:a.nipp,sid:a.sid});
+        if(w){
+          localStorage.setItem('imo.help',JSON.stringify({r,nipp:a.nipp,month:ST.month,t:Date.now()}));
+          w.location.href=location.href.split('#')[0]+'#bantu';
+          $('#s-msg').textContent='Akun '+r.profile.nama+' dibuka di tab baru. Menu admin tetap di tab ini.';
+        }else{
+          const [y,m]=ST.month.split('-').map(Number); state.y=y; state.m=m; state.months={};
+          $('#adm').hidden=true; AD.token=''; $('#a-pin').value='';
+          await afterLogin(r,a.nipp,false);
+          if(r.terbatas) $('#pinbox').hidden=true;
+          $('#who').textContent=`Admin membantu: ${r.profile.nama} · ${r.profile.nipp} · ${r.profile.abbr}`;
+          toast('Pop-up diblokir, jadi dibuka di tab ini. Izinkan pop-up agar admin tetap terbuka.');
+        }
+      }catch(err){ try{ if(w) w.close(); }catch(x){} throw err; }
     }
   }catch(err){ $('#s-msg').textContent=(err&&err.message)||'Gagal.'; }
 });
@@ -2032,6 +2043,16 @@ async function boot(){
     makeDemo(); seedDemo(); curDay=firstIncomplete(); renderSched(); renderFiles(); renderNotes(); renderChecks(); refreshHarian(); return;
   }
   $('#demoBar').hidden=true; $('#gate').hidden=false; renderSched(); renderChecks(); refreshHarian();
+  let hp=null; try{ hp=JSON.parse(localStorage.getItem('imo.help')||'null'); localStorage.removeItem('imo.help'); }catch(e){}
+  if(hp&&hp.r&&Date.now()-hp.t<120000){
+    state.helper=true;
+    const [y,m]=hp.month.split('-').map(Number); state.y=y; state.m=m; state.months={};
+    await afterLogin(hp.r,hp.nipp,false);
+    if(hp.r.terbatas) $('#pinbox').hidden=true;
+    $('#who').textContent=`Admin membantu: ${hp.r.profile.nama} · ${hp.r.profile.nipp} · ${hp.r.profile.abbr}`;
+    toast('Kamu bekerja atas nama '+hp.r.profile.nama+'. Tutup tab ini (atau tekan Keluar) untuk kembali ke menu admin.');
+    return;
+  }
   let s=null; try{ s=JSON.parse(localStorage.getItem('imo.sess')||'null'); }catch(e){}
   if(s&&s.nipp&&s.token){
     $('#l-msg').textContent='Masuk otomatis…';
