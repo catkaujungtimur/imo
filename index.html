@@ -354,7 +354,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <p class="sub" style="margin:0">Gunakan NIPP dan PIN dari admin.</p>
     <div><label for="l-nipp">NIPP</label><input type="text" id="l-nipp" inputmode="numeric" autocomplete="username" required></div>
     <div><label for="l-pin">PIN</label><input type="password" id="l-pin" autocomplete="current-password" required></div>
-    <label class="chk" for="l-ingat"><input type="checkbox" id="l-ingat"> Ingat saya di perangkat ini</label>
+    <input type="checkbox" id="l-ingat" checked hidden>
     <button class="btn pri" id="l-go" type="submit">Masuk</button>
     <p class="msg" id="l-msg" role="alert"></p>
     <button class="link" type="button" id="l-daftar" style="justify-self:start">Belum punya akun? Daftar</button>
@@ -372,7 +372,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <div id="reg-st"></div>
     <div><label for="reg-pin">PIN (minimal 6 karakter)</label><input type="password" id="reg-pin" autocomplete="new-password" required></div>
     <div><label for="reg-pin2">Ulangi PIN</label><input type="password" id="reg-pin2" autocomplete="new-password" required></div>
-    <label class="chk" for="reg-ingat"><input type="checkbox" id="reg-ingat"> Ingat saya di perangkat ini</label>
+    <input type="checkbox" id="reg-ingat" checked hidden>
     <button class="btn pri" id="reg-go" type="submit">Daftar dan masuk</button>
     <p class="msg" id="reg-msg" role="alert"></p>
     <p class="note" id="reg-note" style="margin:0">Catatan: PDF dari akun baru dapat diunduh. Pengiriman ke Drive kantor aktif setelah admin memverifikasi.</p>
@@ -1106,17 +1106,26 @@ $('#cf-yes').addEventListener('click',()=>askRes&&askRes(true));
 $('#cf-no').addEventListener('click',()=>askRes&&askRes(false));
 $('#cf').addEventListener('click',e=>{ if(e.target.id==='cf'&&askRes) askRes(false); });
 document.addEventListener('keydown',e=>{ if(askRes&&e.key==='Escape'){ e.stopPropagation(); askRes(false); } },true);
-function showImage(src,title){ $('#lbImg').src=src; $('#lbT').textContent=title; lbReset(); $('#lb').hidden=false; lbPlace(); }
+function showImage(src,title){ $('#lbImg').src=src; $('#lbT').textContent=title; lbReset(); $('#lb').hidden=false; vpLock(true); lbPlace(); setTimeout(lbPlace,60); setTimeout(lbPlace,350); }
 /* Saat halaman diperbesar dengan dua jari, elemen "fixed" tetap di ukuran layar semula sehingga hanya sebagian
  * terlihat dan tombol Tutup bisa keluar layar. Di sini tampilan dipaskan ke area yang sedang terlihat, berukuran normal. */
-function lbPlace(){
-  const lb=$('#lb'), vv=window.visualViewport; if(lb.hidden) return;
-  const s=vv?vv.scale:1;
-  if(!vv||Math.abs(s-1)<0.02){ lb.style.cssText=''; return; }
-  lb.style.cssText=`left:${vv.offsetLeft}px;top:${vv.offsetTop}px;right:auto;bottom:auto;width:${vv.width*s}px;height:${vv.height*s}px;transform:scale(${1/s});transform-origin:0 0`;
+let vpMeta=null, vpOrig='';
+function vpLock(on){
+  const m=document.querySelector('meta[name=viewport]'); if(!m) return;
+  if(on){ if(vpMeta===null){ vpMeta=m; vpOrig=m.getAttribute('content'); } m.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover'); }
+  else if(vpMeta){ m.setAttribute('content',vpOrig); vpMeta=null; }
 }
+function fitOverlay(el){
+  const vv=window.visualViewport; if(!el||el.hidden) return;
+  const s=vv?vv.scale:1;
+  if(!vv||Math.abs(s-1)<0.02){ if(el.style.transform) el.style.cssText=''; return; }
+  el.style.cssText=`left:${vv.offsetLeft}px;top:${vv.offsetTop}px;right:auto;bottom:auto;width:${vv.width*s}px;height:${vv.height*s}px;max-width:none;max-height:none;transform:scale(${1/s});transform-origin:0 0`;
+}
+const OVL=['#lb','#cf','#adm','#reg','#stadd','#gate'];
+function lbPlace(){ OVL.forEach(q=>{ const el=$(q); if(el&&!el.hidden) fitOverlay(el); }); }
 if(window.visualViewport){ visualViewport.addEventListener('resize',lbPlace); visualViewport.addEventListener('scroll',lbPlace); }
-window.addEventListener('resize',lbPlace);
+window.addEventListener('resize',lbPlace); window.addEventListener('orientationchange',()=>setTimeout(lbPlace,300));
+setInterval(()=>{ if(!$('#lb').hidden||!$('#cf').hidden) lbPlace(); },250);
 /* Ctrl+scroll (dan scroll biasa) memperbesar foto, bukan halaman */
 $('#lb').addEventListener('wheel',e=>{
   e.preventDefault();
@@ -1586,7 +1595,7 @@ $('#thumbs').addEventListener('click',e=>{
   const b=e.target.closest('[data-pg]'); if(!b||!built) return; const i=+b.dataset.pg;
   showImage(built.jpg[i],`Halaman ${i+1} dari ${built.jpg.length} · ${built.names[i]}`);
 });
-$('#lbX').addEventListener('click',()=>{ $('#lb').style.cssText=''; $('#lb').hidden=true; $('#lbImg').removeAttribute('src'); lbReset(); });
+$('#lbX').addEventListener('click',()=>{ $('#lb').style.cssText=''; $('#lb').hidden=true; vpLock(false); $('#lbImg').removeAttribute('src'); lbReset(); });
 $('#dl').addEventListener('click',async()=>{
   if(!built) return;
   try{
@@ -1625,7 +1634,7 @@ async function afterLogin(r,nipp,keep){
   try{ if(keep) localStorage.setItem('imo.sess',JSON.stringify({nipp,token:r.token,sid:state.sid})); else localStorage.removeItem('imo.sess'); }catch(e){}
   $('#who').textContent=`${r.profile.nama} · ${r.profile.nipp}`; renderStsel();
   $('#logout').hidden=false; $('#pinbox').hidden=false; $('#profNote').hidden=false; $('#demoBar').hidden=true;
-  fillProfile(); $('#gate').hidden=true;
+  fillProfile(); $('#gate').hidden=true; showTab('harian');
   syncPeriod(); await loadMonth(); syncPeriod(); curDay=firstIncomplete(); renderSched(); renderFiles(); renderNotes(); refreshHarian(); renderChecks(); setSync();
 }
 let outArm=false;
@@ -2027,7 +2036,10 @@ async function boot(){
   if(s&&s.nipp&&s.token){
     $('#l-msg').textContent='Masuk otomatis…';
     try{ const r=await api('login',{nipp:s.nipp,token:s.token,sid:s.sid||''}); $('#l-msg').textContent=''; await afterLogin(r,s.nipp,true); }
-    catch(e){ $('#l-msg').textContent=(e&&e.net)?'Tidak ada sambungan internet.':''; try{ if(e&&e.code) localStorage.removeItem('imo.sess'); }catch(x){} }
+    catch(e){
+      if(e&&e.code==='auth'){ try{ localStorage.removeItem('imo.sess'); }catch(x){} $('#l-msg').textContent='Sesi berakhir. Silakan masuk lagi.'; }
+      else $('#l-msg').textContent=(e&&e.net)?'Tidak ada sambungan internet. Muat ulang halaman saat sudah tersambung.':((e&&e.message)||'');
+    }
   }
 }
 boot();
