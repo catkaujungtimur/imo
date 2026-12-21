@@ -546,6 +546,9 @@ const TYPES = {
   LIBUR:{label:'LIBUR',code:'L',dinas:false,color:'--d-libur'},
   REST:{label:'REST',code:'R',dinas:false,color:'--d-libur'},
   CUTI:{label:'CUTI',code:'C',dinas:false,special:true,color:'--d-cuti'},
+  RENWASP:{label:'RENWAS PAGI',code:'RP',dinas:false,renwas:true,color:'--d-pagi'},
+  RENWASS:{label:'RENWAS SIANG',code:'RS',dinas:false,renwas:true,color:'--d-siang'},
+  RENWASM:{label:'RENWAS MALAM',code:'RM',dinas:false,renwas:true,color:'--d-malam'},
   LAINNYA:{label:'KEGIATAN LAIN',code:'K',dinas:false,special:true,color:'--d-cuti'}
 };
 const $ = s => document.querySelector(s);
@@ -1449,6 +1452,15 @@ async function drawDay(x,d){
     const si=await trimmedImg(si0);
     framedPhoto(x,si,...hugBox(si),false,o.s?'Foto gagal dimuat':'Serah terima belum diunggah');
     framedPhoto(x,gi,867,157,562,562,true,o.g?'Foto gagal dimuat':'Foto kegiatan belum diunggah');
+  } else if(meta.renwas){
+    /* Renwas: tanpa serah terima. Kotak dokumentasi berisi tulisan RENWAS. */
+    x.strokeStyle='#2f5597'; x.lineWidth=1.2; x.strokeRect(867,157,562,562);
+    x.textAlign='center'; x.fillStyle='#c00000';
+    const word='RENWAS', gap=10; let fs=120, fnt;
+    do{ fnt=`bold ${fs}px "Times New Roman", "Liberation Serif", Georgia, serif`; x.font=fnt; fs-=4; }
+    while(x.measureText(word).width+gap*(word.length-1)>430 && fs>30);
+    const tw=x.measureText(word).width+gap*(word.length-1); let px=1148-tw/2; x.textAlign='left';
+    for(const ch of word){ x.fillText(ch,px,438); px+=x.measureText(ch).width+gap; }
   } else if(meta.special){
     const n=noteOf(o), ci=await loadImg(n&&n.img);
     framedPhoto(x,ci,...hugBox(ci),false,'Bukti belum dipilih');
@@ -1917,8 +1929,10 @@ $('#st-form').addEventListener('submit',async e=>{
 /* roster (admin) */
 const RS = {ok:false, warn:'', unreg:[]};
 (function(){ const d=new Date(); $('#r-bulan').value=d.getFullYear()+'-'+pad(d.getMonth()+1); })();
-function rsDirty(){ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-lanjut').checked=false; $('#r-hasil').innerHTML=''; $('#r-msg').textContent=''; }
-['r-text','r-bulan','r-timpa'].forEach(i=>$('#'+i).addEventListener('input',rsDirty));
+function rsDirty(){ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-lanjut').checked=false; $('#r-hasil').innerHTML=''; $('#r-msg').textContent=''; try{ sessionStorage.removeItem('imo.rview'); }catch(e){} }
+/* tempelan baru = tabel lama dibuang. Ganti bulan/opsi timpa: tabel tetap, tapi harus Periksa lagi sebelum Simpan */
+$('#r-text').addEventListener('input',rsDirty);
+['r-bulan','r-timpa'].forEach(i=>$('#'+i).addEventListener('input',()=>{ if(!$('#r-hasil').innerHTML) return rsDirty(); RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-lanjut').checked=false; $('#r-msg').textContent='Pengaturan diubah. Tekan Periksa dulu lagi sebelum menyimpan.'; }));
 $('#r-lanjut').addEventListener('change',()=>{ $('#r-simpan').disabled=!(RS.ok&&$('#r-lanjut').checked); });
 function rosterView(r){
   const dn=['MG','SN','SL','RB','KM','JM','SB'], [y,m]=r.month.split('-').map(Number), st={baru:'baru',ubah:'diubah',sama:'sama',manual:'dilewati'};
@@ -1957,13 +1971,23 @@ async function rosterGo(apply){
     const r=await api('adminRoster',{token:AD.token,month:mv,rows:p.rows,overwrite:$('#r-timpa').checked,apply});
     rosterView(r);
     const w=[...p.warn,warn].filter(Boolean).join(' ');
-    if(apply){ RS.ok=false; $('#r-simpan').disabled=true; $('#r-msg').textContent='Jadwal tersimpan untuk '+r.anggota.length+' anggota.'+(w?' '+w:''); return; }
+    const keep=msg=>{ try{ sessionStorage.setItem('imo.rview',JSON.stringify({r,month:mv,at:new Date().toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}),apply})); }catch(e){} };
+    if(apply){ keep(); RS.ok=false; $('#r-simpan').disabled=true; $('#r-msg').textContent='Jadwal tersimpan untuk '+r.anggota.length+' anggota. Tabel di bawah dibiarkan agar bisa dicek.'+(w?' '+w:''); return; }
+    keep();
     RS.ok=true; $('#r-msg').textContent=w?('Perhatian: '+w):'Pratinjau siap. Periksa tabel, lalu tekan Simpan jadwal.';
     $('#r-lanjutw').hidden=!warn; $('#r-lanjut').checked=false;
     $('#r-simpan').disabled=!!warn;
   }catch(err){ $('#r-msg').textContent=(err&&err.message)||'Gagal.'; }
 }
 $('#r-cek').addEventListener('click',()=>rosterGo(false));
+/* pulihkan tabel terakhir (setelah refresh atau membuka menu admin lagi) */
+(function(){
+  try{
+    const v=JSON.parse(sessionStorage.getItem('imo.rview')||'null'); if(!v||!v.r) return;
+    $('#r-bulan').value=v.month; rosterView(v.r);
+    $('#r-msg').textContent=(v.apply?'Tabel dari jadwal yang terakhir disimpan':'Tabel dari pemeriksaan terakhir')+' ('+v.at+'). Tempel roster baru untuk menggantinya.';
+  }catch(e){}
+})();
 $('#r-simpan').addEventListener('click',()=>rosterGo(true));
 
 /* status anggota, bantu isi, unduh arsip (admin) */
