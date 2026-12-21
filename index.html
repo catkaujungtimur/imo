@@ -1761,7 +1761,7 @@ $('#sa-form').addEventListener('submit',async e=>{
 const AD = {token:'',utama:true,members:[],stasiun:[]};
 function renderAdmin(){
   const stn=sid=>{ const s=AD.stasiun.find(x=>x.sid===sid); return s?s.abbr:''; };
-  $('#a-list').innerHTML = AD.members.length ? AD.members.map(m=>`<div class="mrow"><div><b>${esc(m.nama)}</b> <span class="note">NIPP ${esc(m.nipp)} · ${esc(m.jabatan)} · ${esc(stn(m.sid))}${m.aktif?'':' · nonaktif'}${m.admin?' · <b>admin</b>':''}${m.verif?'':' · <b style="color:#c0392b">belum diverifikasi</b>'}</span></div><button class="btn sm" type="button" data-medit="${esc(m.nipp)}">${m.verif?'Ubah':'Verifikasi'}</button></div>`).join('') : '<p class="note">Belum ada anggota.</p>';
+  $('#a-list').innerHTML = AD.members.length ? AD.members.map(m=>`<div class="mrow"><div><b>${esc(m.nama)}</b> <span class="note">NIPP ${esc(m.nipp)} · ${esc(m.jabatan)} · ${esc(stn(m.sid))}${m.aktif?'':' · nonaktif'}${m.admin?' · <b>admin</b>':''}${m.verif?'':' · <b style="color:#c0392b">belum diverifikasi</b>'}</span></div><button class="btn sm" type="button" data-medit="${esc(m.nipp)}">${m.verif?'Ubah':'Verifikasi'}</button> <button class="btn sm" type="button" data-rpin="${esc(m.nipp)}">Atur ulang PIN</button></div>`).join('') : '<p class="note">Belum ada anggota.</p>';
   renderStasiunAdmin();
 }
 function fillMember(m){
@@ -1782,7 +1782,7 @@ $('#a-login').addEventListener('submit',async e=>{
     $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({});
   }catch(err){ $('#a-msg').textContent=(err&&err.message)||'Gagal.'; }
 });
-$('#a-list').addEventListener('click',e=>{ const b=e.target.closest('[data-medit]'); if(b){ fillMember(AD.members.find(m=>m.nipp===b.dataset.medit)); $('#am-nama').focus(); } });
+$('#a-list').addEventListener('click',e=>{ const rp=e.target.closest('[data-rpin]'); if(rp){ resetPinUi(rp.dataset.rpin,$('#am-msg')); return; } const b=e.target.closest('[data-medit]'); if(b){ fillMember(AD.members.find(m=>m.nipp===b.dataset.medit)); $('#am-nama').focus(); } });
 $('#am-reset').addEventListener('click',()=>fillMember({}));
 $('#a-mform').addEventListener('submit',async e=>{
   e.preventDefault(); const g=k=>$('#am-'+k).value;
@@ -1978,7 +1978,7 @@ async function stLoad(){
     let h=`<div class="rtab"><table><thead><tr><th>Nama</th><th>Stasiun</th><th>Jadwal</th><th>Foto dinas</th><th>Kartu</th><th>Absen</th><th>Ket.</th><th>Link Drive</th><th>PDF</th><th></th></tr></thead><tbody>`;
     r.anggota.forEach((a,i)=>{
       const warn=[]; if(a.tgl) warn.push(a.tgl+' cek tanggal'); if(a.bukti) warn.push(a.bukti+' bukti kurang');
-      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span style="color:#c0392b">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button></td></tr>`;
+      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span style="color:#c0392b">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button> <button class="btn sm" type="button" data-rpin="${esc(a.nipp)}">Atur ulang PIN</button></td></tr>`;
     });
     h+=`</tbody></table></div>`;
     const sp=r.anggota.filter(a=>a.siap).length, kp=r.anggota.filter(a=>a.pdf).length;
@@ -1989,6 +1989,14 @@ async function stLoad(){
 }
 $('#s-load').addEventListener('click',stLoad);
 $('#s-bulan').addEventListener('input',()=>{ $('#s-hasil').innerHTML=''; });
+async function resetPinUi(nipp,msgEl){
+  const nm=(AD.members.find(m=>m.nipp===nipp)||(ST.list||[]).find(a=>a.nipp===nipp)||{}).nama||nipp;
+  if(!await ask(`Buat PIN baru untuk ${nm} (NIPP ${nipp})? PIN lama tidak berlaku lagi dan perangkat anggota ini akan diminta masuk ulang.`,{title:'Atur ulang PIN?',ok:'Ya, buat PIN baru',no:'Batal',danger:false})) return;
+  try{
+    const r=await api('adminResetPin',{token:AD.token,nipp});
+    await ask(`PIN baru untuk ${r.nama} (NIPP ${r.nipp}):\n\n${r.pin}\n\nCatat dan sampaikan ke anggota. PIN ini hanya tampil sekali. Anggota bisa menggantinya sendiri setelah masuk.`,{title:'PIN baru',ok:'Sudah dicatat',no:'Tutup',danger:false});
+  }catch(err){ msgEl.textContent=(err&&err.message)||'Gagal mengatur ulang PIN.'; }
+}
 function stKurang(a){
   const k=[];
   if(!a.kartu) k.push('Foto smartcard belum diunggah');
@@ -2013,7 +2021,8 @@ async function stGetPdf(a,note){
   saveBlob(new Blob(parts,{type:'application/pdf'}),a._name||`IMO_${a.nipp}_${ST.month}.pdf`);
 }
 $('#s-hasil').addEventListener('click',async e=>{
-  const h=e.target.closest('[data-help]'), g=e.target.closest('[data-getpdf]'), all=e.target.closest('#s-all');
+  const h=e.target.closest('[data-help]'), g=e.target.closest('[data-getpdf]'), all=e.target.closest('#s-all'), rp=e.target.closest('[data-rpin]');
+  if(rp){ resetPinUi(rp.dataset.rpin,$('#s-msg')); return; }
   try{
     if(g){
       const a=ST.list[+g.dataset.getpdf], kurang=stKurang(a);
