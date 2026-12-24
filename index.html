@@ -417,7 +417,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
           <div><label for="am-daop">DAOP</label><input type="text" id="am-daop" autocomplete="off"></div>
           <div class="full"><label for="am-unit">Unit kerja</label><input type="text" id="am-unit" autocomplete="off"></div>
           <div><label for="am-abbr">Singkatan stasiun (nama file)</label><input type="text" id="am-abbr" autocomplete="off"></div>
-          <div><label for="am-pin">PIN</label><input type="text" id="am-pin" autocomplete="off"></div>
+          <div><label for="am-pin">PIN</label><input type="text" id="am-pin" autocomplete="off"><button class="btn sm" id="am-rpin" type="button" hidden style="margin-top:8px">Atur ulang PIN (acak)</button></div>
           <label class="chk full" for="am-aktif"><input type="checkbox" id="am-aktif" checked> Anggota aktif</label>
           <label class="chk full" for="am-verif"><input type="checkbox" id="am-verif" checked> Terverifikasi (boleh mengirim PDF ke Drive kantor stasiunnya)</label>
           <label class="chk full" for="am-admin"><input type="checkbox" id="am-admin"> Admin kantor (bisa mengelola stasiunnya sendiri)</label>
@@ -1773,13 +1773,14 @@ $('#sa-form').addEventListener('submit',async e=>{
 const AD = {token:'',utama:true,members:[],stasiun:[]};
 function renderAdmin(){
   const stn=sid=>{ const s=AD.stasiun.find(x=>x.sid===sid); return s?s.abbr:''; };
-  $('#a-list').innerHTML = AD.members.length ? AD.members.map(m=>`<div class="mrow"><div><b>${esc(m.nama)}</b> <span class="note">NIPP ${esc(m.nipp)} · ${esc(m.jabatan)} · ${esc(stn(m.sid))}${m.aktif?'':' · nonaktif'}${m.admin?' · <b>admin</b>':''}${m.verif?'':' · <b style="color:#c0392b">belum diverifikasi</b>'}</span></div><button class="btn sm" type="button" data-medit="${esc(m.nipp)}">${m.verif?'Ubah':'Verifikasi'}</button> <button class="btn sm" type="button" data-rpin="${esc(m.nipp)}">Atur ulang PIN</button></div>`).join('') : '<p class="note">Belum ada anggota.</p>';
+  $('#a-list').innerHTML = AD.members.length ? AD.members.map(m=>`<div class="mrow"><div><b>${esc(m.nama)}</b> <span class="note">NIPP ${esc(m.nipp)} · ${esc(m.jabatan)} · ${esc(stn(m.sid))}${m.aktif?'':' · nonaktif'}${m.admin?' · <b>admin</b>':''}${m.verif?'':' · <b style="color:#c0392b">belum diverifikasi</b>'}</span></div><button class="btn sm" type="button" data-medit="${esc(m.nipp)}">${m.verif?'Ubah':'Verifikasi'}</button></div>`).join('') : '<p class="note">Belum ada anggota.</p>';
   renderStasiunAdmin();
 }
 function fillMember(m){
   const f={nipp:m.nipp||'',nama:m.nama||'',jabatan:m.jabatan||'',unit:m.unit||'',daop:m.daop||'',abbr:m.abbr||''};
   for(const k in f) $('#am-'+k).value=f[k];
   $('#am-pin').value=''; $('#am-admin').checked=!!m.admin; $('#am-aktif').checked=m.aktif!==false; $('#am-verif').checked=m.verif!==false; $('#am-nipp').readOnly=!!m.nipp;
+  $('#am-rpin').hidden=!m.nipp;
   $('#am-pin').placeholder = m.nipp?'Kosongkan bila PIN tidak diganti':'Minimal 6 karakter';
 }
 $('#l-admin').addEventListener('click',()=>{ $('#adm').hidden=false; $('#a-login').hidden=false; $('#a-body').hidden=true; $('#a-msg').textContent=''; });
@@ -1800,8 +1801,9 @@ function adminEnter(r){
     $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token);
   }
 }
-$('#a-list').addEventListener('click',e=>{ const rp=e.target.closest('[data-rpin]'); if(rp){ resetPinUi(rp.dataset.rpin,$('#am-msg')); return; } const b=e.target.closest('[data-medit]'); if(b){ fillMember(AD.members.find(m=>m.nipp===b.dataset.medit)); $('#am-nama').focus(); } });
+$('#a-list').addEventListener('click',e=>{ const b=e.target.closest('[data-medit]'); if(b){ fillMember(AD.members.find(m=>m.nipp===b.dataset.medit)); $('#am-nama').focus(); } });
 $('#am-reset').addEventListener('click',()=>fillMember({}));
+$('#am-rpin').addEventListener('click',()=>resetPinUi($('#am-nipp').value.trim(),$('#am-msg')));
 $('#a-mform').addEventListener('submit',async e=>{
   e.preventDefault(); const g=k=>$('#am-'+k).value;
   try{
@@ -2008,7 +2010,7 @@ async function stLoad(){
     let h=`<div class="rtab"><table><thead><tr><th>Nama</th><th>Stasiun</th><th>Jadwal</th><th>Foto dinas</th><th>Kartu</th><th>Absen</th><th>Ket.</th><th>Link Drive</th><th>PDF</th><th></th></tr></thead><tbody>`;
     r.anggota.forEach((a,i)=>{
       const warn=[]; if(a.tgl) warn.push(a.tgl+' cek tanggal'); if(a.bukti) warn.push(a.bukti+' bukti kurang');
-      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span style="color:#c0392b">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button> <button class="btn sm" type="button" data-rpin="${esc(a.nipp)}">Atur ulang PIN</button></td></tr>`;
+      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span style="color:#c0392b">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button></td></tr>`;
     });
     h+=`</tbody></table></div>`;
     const sp=r.anggota.filter(a=>a.siap).length, kp=r.anggota.filter(a=>a.pdf).length;
@@ -2051,8 +2053,7 @@ async function stGetPdf(a,note){
   saveBlob(new Blob(parts,{type:'application/pdf'}),a._name||`IMO_${a.nipp}_${ST.month}.pdf`);
 }
 $('#s-hasil').addEventListener('click',async e=>{
-  const h=e.target.closest('[data-help]'), g=e.target.closest('[data-getpdf]'), all=e.target.closest('#s-all'), rp=e.target.closest('[data-rpin]');
-  if(rp){ resetPinUi(rp.dataset.rpin,$('#s-msg')); return; }
+  const h=e.target.closest('[data-help]'), g=e.target.closest('[data-getpdf]'), all=e.target.closest('#s-all');
   try{
     if(g){
       const a=ST.list[+g.dataset.getpdf], kurang=stKurang(a);
