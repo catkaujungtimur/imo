@@ -1783,24 +1783,30 @@ function fillMember(m){
   $('#am-pin').placeholder = m.nipp?'Kosongkan bila PIN tidak diganti':'Minimal 6 karakter';
 }
 $('#l-admin').addEventListener('click',()=>{ $('#adm').hidden=false; $('#a-login').hidden=false; $('#a-body').hidden=true; $('#a-msg').textContent=''; });
-$('#a-x').addEventListener('click',()=>{ $('#adm').hidden=true; AD.token=''; $('#a-nipp').value=''; $('#a-pin').value=''; });
+$('#a-x').addEventListener('click',()=>{ $('#adm').hidden=true; AD.token=''; admKeep(''); $('#a-nipp').value=''; $('#a-pin').value=''; });
 $('#a-login').addEventListener('submit',async e=>{
   e.preventDefault(); $('#a-msg').textContent='Memeriksa…';
   try{
     const r=await api('adminLogin',{nipp:$('#a-nipp').value.trim(),pin:$('#a-pin').value});
+    adminEnter(r);
+  }catch(err){ $('#a-msg').textContent=(err&&err.message)||'Gagal.'; }
+});
+function admKeep(t){ try{ if(t) sessionStorage.setItem('imo.adm',t); else sessionStorage.removeItem('imo.adm'); }catch(e){} }
+function adminEnter(r){
+  {
     AD.utama=r.utama!==false; $('#a-sec-office').hidden=$('#a-sec-pin').hidden=$('#a-sec-drive').hidden=$('#a-sec-purge').hidden=!AD.utama; if(r.drive) showDrive(r.drive);
     AD.token=r.token; AD.members=r.members; AD.stasiun=r.stasiun||[]; $('#a-login').hidden=true; $('#a-body').hidden=false; $('#a-msg').textContent='';
     $('#a-office-st').textContent=r.officeName?`Folder terpasang: ${r.officeName}`:'Belum diatur.';
-    $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({});
-  }catch(err){ $('#a-msg').textContent=(err&&err.message)||'Gagal.'; }
-});
+    $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token);
+  }
+}
 $('#a-list').addEventListener('click',e=>{ const rp=e.target.closest('[data-rpin]'); if(rp){ resetPinUi(rp.dataset.rpin,$('#am-msg')); return; } const b=e.target.closest('[data-medit]'); if(b){ fillMember(AD.members.find(m=>m.nipp===b.dataset.medit)); $('#am-nama').focus(); } });
 $('#am-reset').addEventListener('click',()=>fillMember({}));
 $('#a-mform').addEventListener('submit',async e=>{
   e.preventDefault(); const g=k=>$('#am-'+k).value;
   try{
     const r=await api('adminSaveMember',{token:AD.token,member:{nipp:g('nipp'),nama:g('nama'),jabatan:g('jabatan'),unit:g('unit'),daop:g('daop'),abbr:g('abbr'),pin:g('pin'),aktif:$('#am-aktif').checked,verif:$('#am-verif').checked,admin:$('#am-admin').checked}});
-    if(r.token) AD.token=r.token; AD.members=r.members; renderAdmin(); fillMember({}); $('#am-msg').textContent='Anggota tersimpan.';
+    if(r.token){ AD.token=r.token; admKeep(r.token); } AD.members=r.members; renderAdmin(); fillMember({}); $('#am-msg').textContent='Anggota tersimpan.';
   }catch(err){ $('#am-msg').textContent=(err&&err.message)||'Gagal menyimpan.'; }
 });
 $('#a-office-save').addEventListener('click',async()=>{
@@ -2079,7 +2085,7 @@ $('#s-hasil').addEventListener('click',async e=>{
           $('#s-msg').textContent='Akun '+r.profile.nama+' dibuka di tab baru. Menu admin tetap di tab ini.';
         }else{
           const [y,m]=ST.month.split('-').map(Number); state.y=y; state.m=m; state.months={};
-          $('#adm').hidden=true; AD.token=''; $('#a-pin').value='';
+          $('#adm').hidden=true; AD.token=''; admKeep(''); $('#a-pin').value='';
           await afterLogin(r,a.nipp,false);
           if(r.terbatas) $('#pinbox').hidden=true;
           $('#who').textContent=`Admin membantu: ${r.profile.nama} · ${r.profile.nipp} · ${r.profile.abbr}`;
@@ -2121,8 +2127,16 @@ async function boot(){
       return;
     }
     toast('Kamu bekerja atas nama '+hp.r.profile.nama+'. Tutup tab ini (atau tekan Keluar) untuk kembali ke menu admin.');
-    return;
+    admKeep(''); return;
   }
+  /* pulihkan menu admin setelah refresh (sesi admin hanya disimpan selama tab ini terbuka) */
+  try{
+    const at=sessionStorage.getItem('imo.adm');
+    if(at){
+      try{ const r=await api('adminLogin',{token:at}); $('#adm').hidden=false; adminEnter(r); }
+      catch(e){ if(e&&e.code==='auth') admKeep(''); }
+    }
+  }catch(e){}
   let s=null; try{ s=JSON.parse(localStorage.getItem('imo.sess')||'null'); }catch(e){}
   if(s&&s.nipp&&s.token){
     $('#l-msg').textContent='Masuk otomatis…';
