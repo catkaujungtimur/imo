@@ -410,6 +410,8 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
         <div class="actions"><button class="btn" id="r-cek" type="button">Periksa dulu</button><button class="btn pri" id="r-simpan" type="button" disabled>Simpan jadwal</button></div>
         <label class="chk" for="r-lanjut" id="r-lanjutw" hidden><input type="checkbox" id="r-lanjut"> Saya yakin bulannya benar, tetap lanjutkan</label>
         <p class="msg" id="r-msg" role="status"></p>
+        <div id="r-riw" hidden style="margin:8px 0"><label for="r-riws">Riwayat jadwal tersimpan untuk bulan ini</label><select id="r-riws"></select></div>
+        <div id="r-judul" class="note" style="margin:8px 0 4px;font-weight:700"></div>
         <div id="r-hasil"></div></div>
       <div class="asec"><h3>Status anggota dan arsip</h3>
         <p class="note" style="margin:0">Cek siapa yang sudah lengkap. <b>Bantu isi</b> membuka akun anggota atas nama admin (untuk anggota yang sakit atau tidak sempat unggah: foto smartcard, absensi, foto dari WhatsApp, jadwal, sampai PDF). <b>Unduh PDF</b> mengambil PDF yang sudah dikirim anggota ke Drive kantor.</p>
@@ -1802,10 +1804,10 @@ $('#a-login').addEventListener('submit',async e=>{
 function admKeep(t){ try{ if(t) sessionStorage.setItem('imo.adm',t); else sessionStorage.removeItem('imo.adm'); }catch(e){} }
 function adminEnter(r){
   {
-    AD.utama=r.utama!==false; $('#a-sec-office').hidden=$('#a-sec-pin').hidden=$('#a-sec-drive').hidden=$('#a-sec-purge').hidden=!AD.utama; if(r.drive) showDrive(r.drive);
+    AD.sid=r.sid||'U'; AD.utama=r.utama!==false; $('#a-sec-office').hidden=$('#a-sec-pin').hidden=$('#a-sec-drive').hidden=$('#a-sec-purge').hidden=!AD.utama; if(r.drive) showDrive(r.drive);
     AD.token=r.token; AD.members=r.members; AD.stasiun=r.stasiun||[]; $('#a-login').hidden=true; $('#a-body').hidden=false; $('#a-msg').textContent='';
     $('#a-office-st').textContent=r.officeName?`Folder terpasang: ${r.officeName}`:'Belum diatur.';
-    $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token);
+    $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token); rRestore();
   }
 }
 $('#a-list').addEventListener('click',e=>{ const b=e.target.closest('[data-medit]'); if(b){
@@ -1949,11 +1951,54 @@ $('#st-form').addEventListener('submit',async e=>{
 /* roster (admin) */
 const RS = {ok:false, warn:'', unreg:[]};
 (function(){ const d=new Date(); $('#r-bulan').value=d.getFullYear()+'-'+pad(d.getMonth()+1); })();
-function rsDirty(){ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-lanjut').checked=false; $('#r-hasil').innerHTML=''; $('#r-msg').textContent=''; try{ sessionStorage.removeItem('imo.rview'); }catch(e){} }
-/* tempelan baru = tabel lama dibuang. Ganti bulan/opsi timpa: tabel tetap, tapi harus Periksa lagi sebelum Simpan */
+function rsDirty(){ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-lanjut').checked=false; $('#r-hasil').innerHTML=''; $('#r-judul').textContent=''; $('#r-msg').textContent=''; try{ sessionStorage.removeItem('imo.rview'); }catch(e){} }
+/* ---- riwayat jadwal yang sudah disimpan, per bulan (tersimpan di perangkat ini) ---- */
+const BLNR=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const bulanNama=m=>BLNR[+m.slice(5)-1]+' '+m.slice(0,4);
+const waktu=()=>new Date().toLocaleString('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function rHist(){ try{ return JSON.parse(localStorage.getItem('imo.rhist.'+(AD.sid||'U'))||'{}'); }catch(e){ return {}; } }
+function rHistSave(h){
+  for(let i=0;i<8;i++){
+    try{ localStorage.setItem('imo.rhist.'+(AD.sid||'U'),JSON.stringify(h)); return; }catch(e){
+      const ms=Object.keys(h).sort(); const old=ms[0]; if(!old) return;
+      if(h[old].length>1) h[old].pop(); else delete h[old];
+    }
+  }
+}
+function rHistAdd(month,r){
+  const h=rHist(); const L=h[month]||[]; const n=(L[0]?L[0].n:0)+1;
+  L.unshift({n,at:waktu(),r}); h[month]=L.slice(0,6);
+  Object.keys(h).sort().reverse().slice(5).forEach(k=>delete h[k]);   /* simpan 5 bulan terakhir */
+  rHistSave(h);
+}
+function rShowHist(month,idx){
+  const L=rHist()[month]||[]; const box=$('#r-riw'), sel=$('#r-riws');
+  if(!L.length){ box.hidden=true; return false; }
+  sel.innerHTML=L.map((v,i)=>`<option value="${i}">Versi ${v.n} · disimpan ${esc(v.at)} · ${v.r.total.baru+v.r.total.ubah} hari baru/berubah${i===0?' (terbaru)':''}</option>`).join('');
+  sel.value=String(idx||0); box.hidden=L.length<2;
+  const v=L[idx||0]; rosterView(v.r);
+  $('#r-judul').textContent='Jadwal '+bulanNama(month)+' · versi '+v.n+' · disimpan '+v.at;
+  RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true;
+  return true;
+}
+$('#r-riws').addEventListener('change',()=>{ const m=$('#r-bulan').value; rShowHist(m,+$('#r-riws').value); $('#r-msg').textContent='Ini jadwal yang sudah tersimpan. Tempel roster baru untuk mengubahnya.'; });
+function rRestore(){
+  try{
+    const v=JSON.parse(sessionStorage.getItem('imo.rview')||'null');
+    if(v&&v.r){ $('#r-bulan').value=v.month; rosterView(v.r); $('#r-judul').textContent='Pratinjau jadwal '+bulanNama(v.month)+' (belum disimpan) · '+v.at; $('#r-msg').textContent='Tabel dari pemeriksaan terakhir. Tempel roster baru untuk menggantinya.'; return; }
+  }catch(e){}
+  const h=rHist(), ms=Object.keys(h).sort();
+  if(ms.length){ const m=ms[ms.length-1]; $('#r-bulan').value=m; rShowHist(m,0); $('#r-msg').textContent='Menampilkan jadwal terakhir yang tersimpan. Tempel roster baru untuk mengubahnya.'; }
+}
+/* tempelan baru = tabel lama dibuang. Ganti bulan: tampilkan jadwal tersimpan bulan itu. */
 $('#r-text').addEventListener('input',rsDirty);
-['r-bulan','r-timpa'].forEach(i=>$('#'+i).addEventListener('input',()=>{ if(!$('#r-hasil').innerHTML) return rsDirty(); RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-lanjut').checked=false; $('#r-msg').textContent='Pengaturan diubah. Tekan Periksa dulu lagi sebelum menyimpan.'; }));
-$('#r-lanjut').addEventListener('change',()=>{ $('#r-simpan').disabled=!(RS.ok&&$('#r-lanjut').checked); });
+$('#r-bulan').addEventListener('input',()=>{
+  const m=$('#r-bulan').value; try{ sessionStorage.removeItem('imo.rview'); }catch(e){}
+  RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-lanjut').checked=false;
+  $('#r-hasil').innerHTML=''; $('#r-judul').textContent=''; $('#r-riw').hidden=true;
+  if(/^\d{4}-\d\d$/.test(m)){ $('#r-msg').textContent=rShowHist(m,0)?'Jadwal '+bulanNama(m)+' yang sudah tersimpan ditampilkan.':'Belum ada jadwal tersimpan untuk '+bulanNama(m)+'.'; }
+});
+$('#r-timpa').addEventListener('input',()=>{ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-msg').textContent='Pengaturan diubah. Tekan Periksa dulu lagi sebelum menyimpan.'; });
 function rosterView(r){
   const dn=['MG','SN','SL','RB','KM','JM','SB'], [y,m]=r.month.split('-').map(Number), st={baru:'baru',ubah:'diubah',sama:'sama',manual:'dilewati'};
   let h=`<div class="rtab"><table><thead><tr><th>Nama</th>`;
@@ -1991,23 +2036,20 @@ async function rosterGo(apply){
     const r=await api('adminRoster',{token:AD.token,month:mv,rows:p.rows,overwrite:$('#r-timpa').checked,apply});
     rosterView(r);
     const w=[...p.warn,warn].filter(Boolean).join(' ');
-    const keep=msg=>{ try{ sessionStorage.setItem('imo.rview',JSON.stringify({r,month:mv,at:new Date().toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}),apply})); }catch(e){} };
-    if(apply){ keep(); RS.ok=false; $('#r-simpan').disabled=true; $('#r-msg').textContent='Jadwal tersimpan untuk '+r.anggota.length+' anggota. Tabel di bawah dibiarkan agar bisa dicek.'+(w?' '+w:''); return; }
-    keep();
+    const at=waktu();
+    if(apply){
+      rHistAdd(mv,r); try{ sessionStorage.removeItem('imo.rview'); }catch(e){}
+      rShowHist(mv,0); RS.ok=false; $('#r-simpan').disabled=true;
+      $('#r-msg').textContent='Jadwal '+bulanNama(mv)+' tersimpan untuk '+r.anggota.length+' anggota. Tabel di bawah dibiarkan agar bisa dicek.'+(w?' '+w:''); return;
+    }
+    $('#r-judul').textContent='Pratinjau jadwal '+bulanNama(mv)+' (belum disimpan)'; $('#r-riw').hidden=true;
+    try{ sessionStorage.setItem('imo.rview',JSON.stringify({r,month:mv,at})); }catch(e){}
     RS.ok=true; $('#r-msg').textContent=w?('Perhatian: '+w):'Pratinjau siap. Periksa tabel, lalu tekan Simpan jadwal.';
     $('#r-lanjutw').hidden=!warn; $('#r-lanjut').checked=false;
     $('#r-simpan').disabled=!!warn;
   }catch(err){ $('#r-msg').textContent=(err&&err.message)||'Gagal.'; }
 }
 $('#r-cek').addEventListener('click',()=>rosterGo(false));
-/* pulihkan tabel terakhir (setelah refresh atau membuka menu admin lagi) */
-(function(){
-  try{
-    const v=JSON.parse(sessionStorage.getItem('imo.rview')||'null'); if(!v||!v.r) return;
-    $('#r-bulan').value=v.month; rosterView(v.r);
-    $('#r-msg').textContent=(v.apply?'Tabel dari jadwal yang terakhir disimpan':'Tabel dari pemeriksaan terakhir')+' ('+v.at+'). Tempel roster baru untuk menggantinya.';
-  }catch(e){}
-})();
 $('#r-simpan').addEventListener('click',()=>rosterGo(true));
 
 /* status anggota, bantu isi, unduh arsip (admin) */
