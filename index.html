@@ -405,7 +405,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
       <div class="afold"><button class="btn sm" id="a-bukaall" type="button">Buka semua</button><button class="btn sm" id="a-lipatall" type="button">Lipat semua</button></div>
       <div class="asec"><h3>Jadwal dinas bulanan (roster)</h3>
         <p class="note" style="margin:0">Salin roster dari Excel (termasuk kolom NIPP dan baris tanggal 1 2 3 …) lalu tempel di bawah. NIPP yang sudah terdaftar di stasiun utama otomatis dibuatkan jadwalnya. Anggota tetap bisa mengubah jadwalnya sendiri.</p>
-        <div class="grid"><div><label for="r-bulan">Bulan roster</label><input type="month" id="r-bulan"></div>
+        <div class="grid"><div><label for="r-bln">Bulan roster</label><div style="display:flex;gap:8px"><select id="r-bln" aria-label="Bulan" style="flex:1"></select><select id="r-thn" aria-label="Tahun" style="width:96px"></select></div><input type="hidden" id="r-bulan"></div>
           <label class="chk" for="r-timpa" style="align-self:end"><input type="checkbox" id="r-timpa"> Timpa juga perubahan manual anggota</label></div>
         <textarea id="r-text" rows="6" placeholder="Tempel di sini (Ctrl+V)" aria-label="Tempel roster dari Excel" style="font:12px/1.3 monospace;width:100%;box-sizing:border-box"></textarea>
         <div class="actions"><button class="btn" id="r-cek" type="button">Periksa dulu</button><button class="btn pri" id="r-simpan" type="button" disabled>Simpan jadwal</button></div>
@@ -1809,7 +1809,7 @@ function adminEnter(r){
     AD.token=r.token; AD.members=r.members; AD.stasiun=r.stasiun||[]; $('#a-login').hidden=true; $('#a-body').hidden=false; $('#a-msg').textContent='';
     $('#a-office-st').textContent=r.officeName?`Folder terpasang: ${r.officeName}`:'Belum diatur.';
     $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token); rRestore();
-    api('ping',{}).then(v=>{ const ok=parseFloat(v.versi)>=4; $('#a-ver').innerHTML='Versi server (Code.gs): <b>'+esc(v.versi)+'</b>, tampilan (index.html): <b>4.0</b>'+(ok?'':' · <b style="color:#e67e22">Code.gs di server belum versi terbaru. Deploy ulang (Deploy → Manage deployments → New version).</b>'); }).catch(()=>{});
+    api('ping',{}).then(v=>{ const ok=parseFloat(v.versi)>=4; $('#a-ver').innerHTML='Versi server (Code.gs): <b>'+esc(v.versi)+'</b>, tampilan (index.html): <b>4.1</b>'+(ok?'':' · <b style="color:#e67e22">Code.gs di server belum versi terbaru. Deploy ulang (Deploy → Manage deployments → New version).</b>'); }).catch(()=>{});
   }
 }
 $('#a-list').addEventListener('click',e=>{ const b=e.target.closest('[data-medit]'); if(b){
@@ -1958,6 +1958,16 @@ function rsDirty(){ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').h
 const BLNR=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const bulanNama=m=>BLNR[+m.slice(5)-1]+' '+m.slice(0,4);
 const waktu=()=>new Date().toLocaleString('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+/* pilihan bulan & tahun terpisah (sama di semua browser) */
+(function(){
+  const b=$('#r-bln'), t=$('#r-thn'), y0=new Date().getFullYear();
+  b.innerHTML='<option value="">Bulan</option>'+BLNR.map((n,i)=>`<option value="${String(i+1).padStart(2,'0')}">${n}</option>`).join('');
+  let ys='<option value="">Tahun</option>'; for(let y=2020;y<=y0+2;y++) ys+=`<option value="${y}">${y}</option>`; t.innerHTML=ys;
+  const push=()=>{ const v=(b.value&&t.value)?t.value+'-'+b.value:''; if($('#r-bulan').value===v) return; $('#r-bulan').value=v; $('#r-bulan').dispatchEvent(new Event('input')); };
+  b.addEventListener('change',push); t.addEventListener('change',push);
+  const n=new Date(); b.value=String(n.getMonth()+1).padStart(2,'0'); t.value=String(n.getFullYear()); $('#r-bulan').value=t.value+'-'+b.value;
+})();
+function setRBulan(m){ $('#r-bulan').value=m; $('#r-thn').value=m.slice(0,4); $('#r-bln').value=m.slice(5,7); }
 const RH={};   /* cache riwayat dari server: {bulan:[{n,at,by,r}]} */
 async function rLoad(month){ const r=await api('adminRosterHist',{token:AD.token,month}); RH[month]=r.items||[]; return RH[month]; }
 function rShowHist(month,idx){
@@ -1974,11 +1984,11 @@ $('#r-riws').addEventListener('change',()=>{ const m=$('#r-bulan').value; rShowH
 async function rRestore(){
   try{
     const v=JSON.parse(sessionStorage.getItem('imo.rview')||'null');
-    if(v&&v.r){ $('#r-bulan').value=v.month; rosterView(v.r); $('#r-judul').textContent='Pratinjau jadwal '+bulanNama(v.month)+' (belum disimpan) · '+v.at; $('#r-msg').textContent='Tabel dari pemeriksaan terakhir. Tempel roster baru untuk menggantinya.'; return; }
+    if(v&&v.r){ setRBulan(v.month); rosterView(v.r); $('#r-judul').textContent='Pratinjau jadwal '+bulanNama(v.month)+' (belum disimpan) · '+v.at; $('#r-msg').textContent='Tabel dari pemeriksaan terakhir. Tempel roster baru untuk menggantinya.'; return; }
   }catch(e){}
   try{
     const r=await api('adminRosterMonths',{token:AD.token}); const ms=r.bulan||[];
-    if(ms.length){ const m=ms[ms.length-1]; $('#r-bulan').value=m; await rLoad(m); rShowHist(m,0); $('#r-msg').textContent='Menampilkan jadwal terakhir yang tersimpan di server. Tempel roster baru untuk mengubahnya.'; }
+    if(ms.length){ const m=ms[ms.length-1]; setRBulan(m); await rLoad(m); rShowHist(m,0); $('#r-msg').textContent='Menampilkan jadwal terakhir yang tersimpan di server. Tempel roster baru untuk mengubahnya.'; }
   }catch(e){}
 }
 /* tempelan baru = tabel lama dibuang. Ganti bulan: tampilkan jadwal tersimpan bulan itu. */
