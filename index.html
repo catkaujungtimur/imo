@@ -401,6 +401,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <p class="msg" id="a-msg" role="alert"></p>
     <div id="a-body" hidden style="display:grid;gap:12px">
       <div class="um warn" id="a-must" hidden><p><b>PIN admin masih bawaan.</b> Ganti dulu di bagian paling bawah.</p></div>
+      <p class="note" id="a-ver" style="margin:0"></p>
       <div class="afold"><button class="btn sm" id="a-bukaall" type="button">Buka semua</button><button class="btn sm" id="a-lipatall" type="button">Lipat semua</button></div>
       <div class="asec"><h3>Jadwal dinas bulanan (roster)</h3>
         <p class="note" style="margin:0">Salin roster dari Excel (termasuk kolom NIPP dan baris tanggal 1 2 3 …) lalu tempel di bawah. NIPP yang sudah terdaftar di stasiun utama otomatis dibuatkan jadwalnya. Anggota tetap bisa mengubah jadwalnya sendiri.</p>
@@ -1808,6 +1809,7 @@ function adminEnter(r){
     AD.token=r.token; AD.members=r.members; AD.stasiun=r.stasiun||[]; $('#a-login').hidden=true; $('#a-body').hidden=false; $('#a-msg').textContent='';
     $('#a-office-st').textContent=r.officeName?`Folder terpasang: ${r.officeName}`:'Belum diatur.';
     $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token); rRestore();
+    api('ping',{}).then(v=>{ const ok=parseFloat(v.versi)>=4; $('#a-ver').innerHTML='Versi server (Code.gs): <b>'+esc(v.versi)+'</b>, tampilan (index.html): <b>4.0</b>'+(ok?'':' · <b style="color:#e67e22">Code.gs di server belum versi terbaru. Deploy ulang (Deploy → Manage deployments → New version).</b>'); }).catch(()=>{});
   }
 }
 $('#a-list').addEventListener('click',e=>{ const b=e.target.closest('[data-medit]'); if(b){
@@ -2032,9 +2034,9 @@ async function rosterGo(apply){
     const at=waktu();
     if(apply){
       try{ sessionStorage.removeItem('imo.rview'); }catch(e){}
-      try{ await rLoad(mv); }catch(e){ RH[mv]=[]; }
+      let rerr=''; try{ await rLoad(mv); }catch(e){ RH[mv]=[]; rerr=(e&&e.message)||'gagal'; }
       if(!rShowHist(mv,0)){ $('#r-judul').textContent='Jadwal '+bulanNama(mv)+' · disimpan '+at; } RS.ok=false; $('#r-simpan').disabled=true;
-      $('#r-msg').textContent='Jadwal '+bulanNama(mv)+' tersimpan untuk '+r.anggota.length+' anggota. Tabel di bawah dibiarkan agar bisa dicek.'+(w?' '+w:'')+(r.riwayatGagal?' (Riwayat tabel gagal disimpan di server.)':''); return;
+      $('#r-msg').textContent='Jadwal '+bulanNama(mv)+' tersimpan untuk '+r.anggota.length+' anggota. Tabel di bawah dibiarkan agar bisa dicek.'+(w?' '+w:'')+(r.riwayatGagal?' (Riwayat tabel gagal disimpan di server.)':'')+(rerr?' (Riwayat dari server tidak bisa dimuat: '+rerr+' Biasanya Code.gs di server belum diperbarui.)':''); return;
     }
     $('#r-judul').textContent='Pratinjau jadwal '+bulanNama(mv)+' (belum disimpan)'; $('#r-riw').hidden=true;
     try{ sessionStorage.setItem('imo.rview',JSON.stringify({r,month:mv,at})); }catch(e){}
