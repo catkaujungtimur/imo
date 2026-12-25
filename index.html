@@ -193,6 +193,8 @@ header.top .hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-co
 .pvload[hidden],#busy[hidden]{display:none}
 #busy{position:fixed;inset:0;z-index:20;background:rgba(16,17,38,.45);display:grid;place-items:center;color:#fff;font-weight:700}
 .um.info{background:var(--soft);color:var(--fg)}
+.mrow.editing{border-color:var(--accent,#7c7cf5);background:rgba(124,124,245,.08)}
+#a-list #a-mform{margin:6px 0 14px;padding:12px;border:1px solid var(--accent,#7c7cf5);border-radius:12px}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
 .dz{outline:2px dashed var(--fg)!important;outline-offset:-3px;background:var(--soft)!important}
 .hs.dz{background:rgba(42,45,122,.18)!important}
@@ -416,7 +418,9 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
         <p class="msg" id="s-msg" role="status"></p>
         <div id="s-hasil"></div></div>
       <div class="asec"><h3>Anggota</h3><div id="a-list"></div>
+        <div id="am-home"></div>
         <form id="a-mform" class="grid">
+          <div class="full" id="am-ttl" hidden style="font-weight:700"></div>
           <div><label for="am-nipp">NIPP</label><input type="text" id="am-nipp" autocomplete="off" required></div>
           <div><label for="am-nama">Nama</label><input type="text" id="am-nama" autocomplete="off" required></div>
           <div><label for="am-jabatan">Jabatan</label><input type="text" id="am-jabatan" autocomplete="off"></div>
@@ -1771,12 +1775,15 @@ $('#sa-form').addEventListener('submit',async e=>{
 
 /* admin */
 const AD = {token:'',utama:true,members:[],stasiun:[]};
+function homeForm(){ const f=$('#a-mform'); if(f.previousElementSibling!==$('#am-home')) $('#am-home').after(f); document.querySelectorAll('#a-list .mrow.editing').forEach(r=>r.classList.remove('editing')); $('#am-ttl').hidden=true; }
 function renderAdmin(){
+  homeForm();
   const stn=sid=>{ const s=AD.stasiun.find(x=>x.sid===sid); return s?s.abbr:''; };
   $('#a-list').innerHTML = AD.members.length ? AD.members.map(m=>`<div class="mrow"><div><b>${esc(m.nama)}</b> <span class="note">NIPP ${esc(m.nipp)} · ${esc(m.jabatan)} · ${esc(stn(m.sid))}${m.aktif?'':' · nonaktif'}${m.admin?' · <b>admin</b>':''}${m.verif?'':' · <b style="color:#c0392b">belum diverifikasi</b>'}</span></div><button class="btn sm" type="button" data-medit="${esc(m.nipp)}">${m.verif?'Ubah':'Verifikasi'}</button></div>`).join('') : '<p class="note">Belum ada anggota.</p>';
   renderStasiunAdmin();
 }
 function fillMember(m){
+  if(!m.nipp) homeForm();
   const f={nipp:m.nipp||'',nama:m.nama||'',jabatan:m.jabatan||'',unit:m.unit||'',daop:m.daop||'',abbr:m.abbr||''};
   for(const k in f) $('#am-'+k).value=f[k];
   $('#am-pin').value=''; $('#am-admin').checked=!!m.admin; $('#am-aktif').checked=m.aktif!==false; $('#am-verif').checked=m.verif!==false; $('#am-nipp').readOnly=!!m.nipp;
@@ -1801,7 +1808,12 @@ function adminEnter(r){
     $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token);
   }
 }
-$('#a-list').addEventListener('click',e=>{ const b=e.target.closest('[data-medit]'); if(b){ fillMember(AD.members.find(m=>m.nipp===b.dataset.medit)); $('#am-nama').focus(); } });
+$('#a-list').addEventListener('click',e=>{ const b=e.target.closest('[data-medit]'); if(b){
+  const m=AD.members.find(x=>x.nipp===b.dataset.medit); homeForm(); fillMember(m);
+  const row=b.closest('.mrow'); row.classList.add('editing'); row.after($('#a-mform'));
+  $('#am-ttl').textContent='Mengubah: '+m.nama+' (NIPP '+m.nipp+')'; $('#am-ttl').hidden=false;
+  $('#a-mform').scrollIntoView({block:'nearest',behavior:'smooth'}); $('#am-nama').focus({preventScroll:true});
+} });
 $('#am-reset').addEventListener('click',()=>fillMember({}));
 $('#am-rpin').addEventListener('click',()=>resetPinUi($('#am-nipp').value.trim(),$('#am-msg')));
 $('#a-mform').addEventListener('submit',async e=>{
