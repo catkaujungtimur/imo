@@ -400,15 +400,21 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <div id="a-body" hidden style="display:grid;gap:12px">
       <div class="um warn" id="a-must" hidden><p><b>PIN admin masih bawaan.</b> Ganti dulu di bagian paling bawah.</p></div>
       <div class="afold"><button class="btn sm" id="a-bukaall" type="button">Buka semua</button><button class="btn sm" id="a-lipatall" type="button">Lipat semua</button></div>
-      <div class="asec" id="a-sec-drive"><h3>Kapasitas Drive</h3>
-        <div id="dv-bar" style="height:14px;border-radius:7px;background:var(--line);overflow:hidden"><div id="dv-fill" style="height:100%;width:0;background:#1a7f4b"></div></div>
-        <p class="note" id="dv-txt" style="margin:0">Belum dicek.</p>
-        <div class="actions"><button class="btn" id="dv-go" type="button">Cek kapasitas</button></div></div>
-      <div class="asec" id="a-sec-office"><h3>Folder Drive kantor</h3>
-        <p class="note" style="margin:0">Folder tujuan PDF. Bagikan folder itu ke akun Gmail bersama dengan akses Editor, lalu tempel alamatnya di sini.</p>
-        <input type="text" id="a-office" placeholder="https://drive.google.com/drive/folders/..." autocomplete="off" aria-label="Alamat folder Drive kantor">
-        <div class="actions"><button class="btn" id="a-office-save" type="button">Simpan folder</button></div>
-        <p class="msg" id="a-office-st" role="status"></p></div>
+      <div class="asec"><h3>Jadwal dinas bulanan (roster)</h3>
+        <p class="note" style="margin:0">Salin roster dari Excel (termasuk kolom NIPP dan baris tanggal 1 2 3 …) lalu tempel di bawah. NIPP yang sudah terdaftar di stasiun utama otomatis dibuatkan jadwalnya. Anggota tetap bisa mengubah jadwalnya sendiri.</p>
+        <div class="grid"><div><label for="r-bulan">Bulan roster</label><input type="month" id="r-bulan"></div>
+          <label class="chk" for="r-timpa" style="align-self:end"><input type="checkbox" id="r-timpa"> Timpa juga perubahan manual anggota</label></div>
+        <textarea id="r-text" rows="6" placeholder="Tempel di sini (Ctrl+V)" aria-label="Tempel roster dari Excel" style="font:12px/1.3 monospace;width:100%;box-sizing:border-box"></textarea>
+        <div class="actions"><button class="btn" id="r-cek" type="button">Periksa dulu</button><button class="btn pri" id="r-simpan" type="button" disabled>Simpan jadwal</button></div>
+        <label class="chk" for="r-lanjut" id="r-lanjutw" hidden><input type="checkbox" id="r-lanjut"> Saya yakin bulannya benar, tetap lanjutkan</label>
+        <p class="msg" id="r-msg" role="status"></p>
+        <div id="r-hasil"></div></div>
+      <div class="asec"><h3>Status anggota dan arsip</h3>
+        <p class="note" style="margin:0">Cek siapa yang sudah lengkap. <b>Bantu isi</b> membuka akun anggota atas nama admin (untuk anggota yang sakit atau tidak sempat unggah: foto smartcard, absensi, foto dari WhatsApp, jadwal, sampai PDF). <b>Unduh PDF</b> mengambil PDF yang sudah dikirim anggota ke Drive kantor.</p>
+        <div class="grid"><div><label for="s-bulan">Bulan</label><input type="month" id="s-bulan"></div>
+          <div class="actions" style="align-self:end"><button class="btn" id="s-load" type="button">Muat status</button></div></div>
+        <p class="msg" id="s-msg" role="status"></p>
+        <div id="s-hasil"></div></div>
       <div class="asec"><h3>Anggota</h3><div id="a-list"></div>
         <form id="a-mform" class="grid">
           <div><label for="am-nipp">NIPP</label><input type="text" id="am-nipp" autocomplete="off" required></div>
@@ -433,12 +439,15 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
           <div class="full"><label for="st-unit">Unit kerja</label><input type="text" id="st-unit" autocomplete="off"></div>
           <div class="full actions"><button class="btn" type="submit">Simpan stasiun</button></div></form>
         <p class="msg" id="st-msg" role="status"></p></div>
-      <div class="asec"><h3>Status anggota dan arsip</h3>
-        <p class="note" style="margin:0">Cek siapa yang sudah lengkap. <b>Bantu isi</b> membuka akun anggota atas nama admin (untuk anggota yang sakit atau tidak sempat unggah: foto smartcard, absensi, foto dari WhatsApp, jadwal, sampai PDF). <b>Unduh PDF</b> mengambil PDF yang sudah dikirim anggota ke Drive kantor.</p>
-        <div class="grid"><div><label for="s-bulan">Bulan</label><input type="month" id="s-bulan"></div>
-          <div class="actions" style="align-self:end"><button class="btn" id="s-load" type="button">Muat status</button></div></div>
-        <p class="msg" id="s-msg" role="status"></p>
-        <div id="s-hasil"></div></div>
+      <div class="asec" id="a-sec-office"><h3>Folder Drive kantor</h3>
+        <p class="note" style="margin:0">Folder tujuan PDF. Bagikan folder itu ke akun Gmail bersama dengan akses Editor, lalu tempel alamatnya di sini.</p>
+        <input type="text" id="a-office" placeholder="https://drive.google.com/drive/folders/..." autocomplete="off" aria-label="Alamat folder Drive kantor">
+        <div class="actions"><button class="btn" id="a-office-save" type="button">Simpan folder</button></div>
+        <p class="msg" id="a-office-st" role="status"></p></div>
+      <div class="asec" id="a-sec-drive"><h3>Kapasitas Drive</h3>
+        <div id="dv-bar" style="height:14px;border-radius:7px;background:var(--line);overflow:hidden"><div id="dv-fill" style="height:100%;width:0;background:#1a7f4b"></div></div>
+        <p class="note" id="dv-txt" style="margin:0">Belum dicek.</p>
+        <div class="actions"><button class="btn" id="dv-go" type="button">Cek kapasitas</button></div></div>
       <div class="asec" id="a-sec-purge"><h3>Hapus data lama</h3>
         <p class="note" style="margin:0">Pilih folder bulan atau tahun di Drive yang ingin dihapus. Hanya bulan yang sudah lebih dari 6 bulan. Sebaiknya <b>unduh semua PDF</b> bulan itu dulu (bagian Status). File masuk Sampah Drive, dan kapasitas baru lapang setelah sampah dikosongkan atau setelah 30 hari.</p>
         <div class="actions"><button class="btn" id="pg-muat" type="button">Muat daftar folder</button></div>
@@ -451,15 +460,6 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
             <div class="actions"><button class="btn pri" id="pg-go" type="button" disabled>Hapus yang dipilih</button></div></div>
         </div>
         <p class="msg" id="pg-msg" role="status"></p></div>
-      <div class="asec"><h3>Jadwal dinas bulanan (roster)</h3>
-        <p class="note" style="margin:0">Salin roster dari Excel (termasuk kolom NIPP dan baris tanggal 1 2 3 …) lalu tempel di bawah. NIPP yang sudah terdaftar di stasiun utama otomatis dibuatkan jadwalnya. Anggota tetap bisa mengubah jadwalnya sendiri.</p>
-        <div class="grid"><div><label for="r-bulan">Bulan roster</label><input type="month" id="r-bulan"></div>
-          <label class="chk" for="r-timpa" style="align-self:end"><input type="checkbox" id="r-timpa"> Timpa juga perubahan manual anggota</label></div>
-        <textarea id="r-text" rows="6" placeholder="Tempel di sini (Ctrl+V)" aria-label="Tempel roster dari Excel" style="font:12px/1.3 monospace;width:100%;box-sizing:border-box"></textarea>
-        <div class="actions"><button class="btn" id="r-cek" type="button">Periksa dulu</button><button class="btn pri" id="r-simpan" type="button" disabled>Simpan jadwal</button></div>
-        <label class="chk" for="r-lanjut" id="r-lanjutw" hidden><input type="checkbox" id="r-lanjut"> Saya yakin bulannya benar, tetap lanjutkan</label>
-        <p class="msg" id="r-msg" role="status"></p>
-        <div id="r-hasil"></div></div>
       <div class="asec" id="a-sec-pin"><h3>Ganti PIN admin</h3>
         <input type="password" id="a-pin-new" autocomplete="new-password" placeholder="PIN admin baru (minimal 6 karakter)" aria-label="PIN admin baru">
         <div class="actions"><button class="btn" id="a-pin-save" type="button">Simpan PIN admin</button></div>
@@ -2010,7 +2010,7 @@ async function stLoad(){
     let h=`<div class="rtab"><table><thead><tr><th>Nama</th><th>Stasiun</th><th>Jadwal</th><th>Foto dinas</th><th>Kartu</th><th>Absen</th><th>Ket.</th><th>Link Drive</th><th>PDF</th><th></th></tr></thead><tbody>`;
     r.anggota.forEach((a,i)=>{
       const warn=[]; if(a.tgl) warn.push(a.tgl+' cek tanggal'); if(a.bukti) warn.push(a.bukti+' bukti kurang');
-      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span style="color:#c0392b">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button></td></tr>`;
+      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span class="note">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button></td></tr>`;
     });
     h+=`</tbody></table></div>`;
     const sp=r.anggota.filter(a=>a.siap).length, kp=r.anggota.filter(a=>a.pdf).length;
