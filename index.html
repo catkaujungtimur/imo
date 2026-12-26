@@ -167,10 +167,10 @@ details summary{cursor:pointer;font-weight:700}
 .lb[hidden]{display:none}
 .lb .bar2{display:flex;justify-content:space-between;align-items:center;color:#fff;gap:10px}
 .lb .bar2 .btn{background:#ffffff1f;color:#fff;border-color:#ffffff40}
-.lb .imgwrap{min-height:0;display:grid;place-items:center;overflow:hidden;touch-action:none}
+.lb .imgwrap{min-height:0;position:relative;overflow:hidden;touch-action:none}
 .lb .bar2{flex-wrap:wrap}
 .lbz{display:flex;gap:6px;align-items:center;font-size:13px}
-.lb img{transform-origin:center;user-select:none;-webkit-user-drag:none}
+.lb img{position:absolute;left:50%;top:50%;transform-origin:center;user-select:none;-webkit-user-drag:none}
 .lb img{max-width:100%;max-height:100%;background:#fff;border-radius:4px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;z-index:40;max-width:90%;font-size:14px}
 #toast[hidden]{display:none}
@@ -1094,7 +1094,7 @@ function lbApply(){
   if(LB.bw){ im.style.width=Math.round(LB.bw*LB.k)+'px'; im.style.height=Math.round(LB.bh*LB.k)+'px'; }
   const mx=Math.max(0,(im.offsetWidth-w.clientWidth)/2), my=Math.max(0,(im.offsetHeight-w.clientHeight)/2);
   LB.x=Math.min(mx,Math.max(-mx,LB.x)); LB.y=Math.min(my,Math.max(-my,LB.y));
-  im.style.transform=`translate(${LB.x}px,${LB.y}px)`;
+  im.style.transform=`translate(-50%,-50%) translate(${LB.x}px,${LB.y}px)`;
   im.style.cursor=LB.k>1?(LB.pan?'grabbing':'grab'):'zoom-in'; $('#lbPct').textContent=Math.round(LB.k*100)+'%';
 }
 /* ukuran dasar = pas di kotak (seluruh dokumen terlihat, atas sampai bawah), dihitung langsung dari ukuran asli gambar */
