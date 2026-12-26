@@ -170,7 +170,7 @@ details summary{cursor:pointer;font-weight:700}
 .lb .imgwrap{min-height:0;display:grid;place-items:center;overflow:hidden;touch-action:none}
 .lb .bar2{flex-wrap:wrap}
 .lbz{display:flex;gap:6px;align-items:center;font-size:13px}
-.lb img{transform-origin:center;user-select:none;-webkit-user-drag:none;will-change:transform}
+.lb img{transform-origin:center;user-select:none;-webkit-user-drag:none}
 .lb img{max-width:100%;max-height:100%;background:#fff;border-radius:4px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;z-index:40;max-width:90%;font-size:14px}
 #toast[hidden]{display:none}
@@ -1087,12 +1087,14 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft') goDay(curDay-1); if(e.key==='ArrowRight') goDay(curDay+1);
 });
 $('#d-type').addEventListener('change',e=>{ setType(curDay,e.target.value); qDays([curDay]); lastSaved=null; refreshHarian(); renderSched(); resetResult(); });
-const LB={k:1,x:0,y:0,max:10,pts:new Map(),pan:null,pinch:null};
+const LB={k:1,x:0,y:0,max:10,bw:0,bh:0,pts:new Map(),pan:null,pinch:null};
 function lbApply(){
   const im=$('#lbImg'), w=$('#lbWrap');
-  const mx=Math.max(0,(im.offsetWidth*LB.k-w.clientWidth)/2), my=Math.max(0,(im.offsetHeight*LB.k-w.clientHeight)/2);
+  /* zoom dengan mengubah ukuran sebenarnya (bukan scale CSS), supaya browser menggambar ulang tajam, terutama di Android */
+  if(LB.bw){ im.style.width=Math.round(LB.bw*LB.k)+'px'; im.style.height=Math.round(LB.bh*LB.k)+'px'; }
+  const mx=Math.max(0,(im.offsetWidth-w.clientWidth)/2), my=Math.max(0,(im.offsetHeight-w.clientHeight)/2);
   LB.x=Math.min(mx,Math.max(-mx,LB.x)); LB.y=Math.min(my,Math.max(-my,LB.y));
-  im.style.transform=`translate(${LB.x}px,${LB.y}px) scale(${LB.k})`;
+  im.style.transform=`translate(${LB.x}px,${LB.y}px)`;
   im.style.cursor=LB.k>1?(LB.pan?'grabbing':'grab'):'zoom-in'; $('#lbPct').textContent=Math.round(LB.k*100)+'%';
 }
 /* ukuran dasar = pas di kotak (seluruh dokumen terlihat, atas sampai bawah), dihitung langsung dari ukuran asli gambar */
@@ -1100,7 +1102,9 @@ function lbSize(){
   const im=$('#lbImg'), w=$('#lbWrap'); if(!im.naturalWidth||!w.clientWidth||!w.clientHeight) return;
   const f=Math.min(w.clientWidth/im.naturalWidth, w.clientHeight/im.naturalHeight);
   im.style.maxWidth='none'; im.style.maxHeight='none';
-  im.style.width=Math.floor(im.naturalWidth*f)+'px'; im.style.height=Math.floor(im.naturalHeight*f)+'px';
+  LB.bw=Math.floor(im.naturalWidth*f); LB.bh=Math.floor(im.naturalHeight*f);
+  /* batas zoom: cukup sampai ~2x piksel asli layar, di atas itu hanya buram */
+  LB.max=Math.max(3,Math.min(10,2*im.naturalWidth/(LB.bw*(window.devicePixelRatio||1))));
 }
 $('#lbImg').addEventListener('load',()=>{ lbSize(); lbApply(); });
 if(window.ResizeObserver) new ResizeObserver(()=>{ if(!$('#lb').hidden){ lbSize(); lbApply(); } }).observe($('#lbWrap'));
@@ -1623,7 +1627,7 @@ $('#thumbs').addEventListener('click',e=>{
   const b=e.target.closest('[data-pg]'); if(!b||!built) return; const i=+b.dataset.pg;
   showImage(built.jpg[i],`Halaman ${i+1} dari ${built.jpg.length} · ${built.names[i]}`);
 });
-$('#lbX').addEventListener('click',()=>{ $('#lb').style.cssText=''; $('#lb').hidden=true; vpLock(false); $('#lbImg').removeAttribute('src'); $('#lbImg').style.width=$('#lbImg').style.height=''; lbReset(); });
+$('#lbX').addEventListener('click',()=>{ $('#lb').style.cssText=''; $('#lb').hidden=true; vpLock(false); $('#lbImg').removeAttribute('src'); $('#lbImg').style.width=$('#lbImg').style.height=''; LB.bw=LB.bh=0; lbReset(); });
 $('#dl').addEventListener('click',async()=>{
   if(!built) return;
   try{
