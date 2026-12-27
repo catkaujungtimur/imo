@@ -313,7 +313,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <div class="files" id="files"></div>
 
     <h2>Halaman keterangan tambahan</h2>
-    <p class="sub">Satu kegiatan, satu halaman, dipasang di akhir laporan. Untuk cuti, diklat, surat izin sakit, wakilan ke stasiun lain, atau keterangan apa pun. Boleh lebih dari satu, boleh tidak ada. Satu halaman boleh memuat 1 atau 2 foto dokumen.</p>
+    <p class="sub">Satu kegiatan, satu halaman, dipasang di akhir laporan sebagai pelengkap. Berdiri sendiri: tidak terhubung dengan hari cuti atau kegiatan lain di tab Harian (bukti untuk tanggal itu diunggah langsung di tab Harian pada tanggalnya). Boleh lebih dari satu, boleh tidak ada. Satu halaman boleh memuat 1 atau 2 foto dokumen.</p>
     <div class="notes" id="notes"></div>
     <button class="btn" id="addNote" type="button">+ Tambah halaman keterangan</button>
   </section>
@@ -583,6 +583,8 @@ const isoFromMs = ms => { const t=new Date(ms); return `${t.getFullYear()}-${pad
 const dayDiff = (a,b) => Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/864e5);
 const fmtISO = iso => { const [y,m,d]=iso.split('-').map(Number); return `${DAYN[new Date(y,m-1,d).getDay()]}, ${pad(d)} ${MONTHS[m-1]} ${y}`; };
 const noteOf = o => cur().notes.find(n=>n.id===o.ref) || null;
+/* dokumen bukti hari Cuti / Kegiatan lain: diunggah di tanggalnya sendiri (o.d). Data lama masih boleh merujuk halaman keterangan (o.ref). */
+const docOf = o => o.d || (o.ref!=null && (noteOf(o)||{}).img) || '';
 let curDay = 1, lastSaved = null, tmpN = 0;
 const pendingSet = new Set();
 
@@ -862,7 +864,7 @@ function dateWarn(d){
 function dayState(d){
   const o=cur().days[d]; if(!o||!o.t) return {cls:'na',txt:'Belum diisi',mk:'·'};
   if(!TYPES[o.t].dinas){
-    if(TYPES[o.t].special){ const n=noteOf(o); if(!(n&&n.img)) return {cls:'warn',txt:'Bukti belum ada',mk:'!'}; }
+    if(TYPES[o.t].special){ if(!docOf(o)) return {cls:'warn',txt:'Bukti belum ada',mk:'!'}; }
     return {cls:'ok',txt:'Siap',mk:'✓'};
   }
   const n=(o.s?1:0)+(o.g?1:0);
@@ -879,7 +881,6 @@ function setType(d,t){
   if(!t){ delete mo.days[d]; return; }
   const o=mo.days[d]||(mo.days[d]={});
   o.t=t;
-  if(TYPES[t].special && o.ref==null && mo.notes.length) o.ref=mo.notes[0].id;
 }
 
 /* ---------- tab ---------- */
@@ -942,10 +943,7 @@ async function onPeriod(){
   syncPeriod(); curDay=firstIncomplete(); refreshHarian(); renderSched(); resetResult();
 }
 $('#f-bulan').addEventListener('change',onPeriod); $('#f-tahun').addEventListener('change',onPeriod);
-function defaultRefs(mo){
-  if(!mo.notes.length) return;
-  for(const k in mo.days){ const o=mo.days[k]; if(o&&o.t&&TYPES[o.t]&&TYPES[o.t].special&&o.ref==null) o.ref=mo.notes[0].id; }
-}
+function defaultRefs(mo){ /* tidak lagi dipakai: hari khusus tidak terhubung ke halaman keterangan */ }
 /* Ambil jadwal terbaru (mis. admin baru menempel roster) tanpa menyentuh foto. */
 let lastSync=0;
 async function syncDays(force){
@@ -1023,7 +1021,10 @@ async function renderPreview(){
 }
 function renderHot(){
   const o=cur().days[curDay]||{}, t=o.t; let h='';
-  if(t && TYPES[t].dinas){
+  if(t && TYPES[t].special){
+    const pc=(bx,by,bw,bh)=>`left:${bx/W*100}%;top:${by/H*100}%;width:${bw/W*100}%;height:${bh/H*100}%`;
+    h=`<button class="hs" type="button" data-hs="d" style="${pc(283,79,564,717)}" aria-label="Unggah dokumen bukti"></button>`;
+  } else if(t && TYPES[t].dinas){
     const pc=(bx,by,bw,bh)=>`left:${bx/W*100}%;top:${by/H*100}%;width:${bw/W*100}%;height:${bh/H*100}%`;
     h=`<button class="hs" type="button" data-hs="s" style="${pc(283,79,564,717)}" aria-label="Unggah serah terima dinas"></button>`+
       `<button class="hs" type="button" data-hs="g" style="${pc(867,157,562,562)}" aria-label="Unggah foto kegiatan"></button>`;
@@ -1038,10 +1039,9 @@ function renderCtl(){
     h=`<div class="up2">`+[['s','Serah terima dinas','PNG satu halaman'],['g','Foto kegiatan','Foto Timemark']].map(([k,l,sub])=>
       `<div class="upc ${o[k]?'has':''}"><div><b>${l}</b><small>${slotNote(o[k],sub)}</small></div><div class="fbtns"><button class="btn ${o[k]?'':'pri'}" type="button" data-up="${k}">${o[k]?'Ganti':'Unggah'}</button>${o[k]?`<button class="btn" type="button" data-view="${k}">Lihat</button><button class="btn" type="button" data-rm="${k}">Hapus</button>`:''}</div></div>`).join('')+`</div>`;
   } else if(TYPES[t].special){
-    const opts=`<option value="">Belum dipilih</option>`+mo.notes.map((n,i)=>`<option value="${n.id}" ${n.id===o.ref?'selected':''}>Keterangan ${i+1}${n.text?': '+esc(n.text.split('\n')[0].slice(0,40)):''}</option>`).join('');
+    const dv=o.d, legacy=!dv && docOf(o);
     h=`<div class="card ref">${t==='LAINNYA'?`<div><label for="d-lbl">Tulisan merah di halaman</label><input type="text" id="d-lbl" value="${esc(o.lbl||'')}" placeholder="Contoh: DIKLAT" autocomplete="off"></div>`:''}`+
-      `<div><label for="d-ref">Bukti dari halaman keterangan</label><select id="d-ref">${opts}</select></div>`+
-      `<p class="note" style="margin:0">${mo.notes.length?'':'Belum ada halaman keterangan. '}<button type="button" class="link" data-goberkas>Kelola halaman keterangan di tab Berkas</button></p></div>`;
+      `<div class="upc ${dv?'has':''}"><div><b>Dokumen bukti</b><small>${dv?slotNote(dv,''):(legacy?'Memakai bukti dari halaman keterangan (cara lama). Unggah dokumen di sini untuk menggantinya.':'Surat atau dokumen pendukung untuk tanggal ini')}</small></div><div class="fbtns"><button class="btn ${dv?'':'pri'}" type="button" data-up="d">${dv?'Ganti':'Unggah'}</button>${dv?`<button class="btn" type="button" data-view="d">Lihat</button><button class="btn" type="button" data-rm="d">Hapus</button>`:''}</div></div></div>`;
   } else h=`<p class="note">${TYPES[t].label[0]+TYPES[t].label.slice(1).toLowerCase()}: tidak perlu foto.</p>`;
   $('#ctl').innerHTML=h;
 }
@@ -1052,7 +1052,7 @@ function renderMsg(){
   const w=dateWarn(curDay);
   if(w) h+=`<div class="um warn"><p><b>Periksa tanggal.</b> ${w}</p><div class="fbtns"><button class="btn sm" type="button" data-um="ok">Tanggal sudah benar</button><button class="btn sm" type="button" data-um="rm">Hapus foto kegiatan</button></div></div>`;
   if(lastSaved && lastSaved.d===curDay && !w){
-    const what=lastSaved.k==='s'?'Serah terima dinas':'Foto kegiatan';
+    const what=lastSaved.k==='s'?'Serah terima dinas':lastSaved.k==='d'?'Dokumen bukti':'Foto kegiatan';
     const v=o[lastSaved.k];
     if(isTmp(v)) h+=`<div class="um info"><p><b>Mengunggah…</b> ${what} untuk <b>${fmtISO(isoDay(curDay))}</b>. Jangan tutup halaman dulu.</p></div>`;
     else {
@@ -1225,8 +1225,8 @@ $('#hot').addEventListener('click',e=>{ const b=e.target.closest('[data-hs]'); i
 $('#ctl').addEventListener('click',async e=>{
   const u=e.target.closest('[data-up]'), r=e.target.closest('[data-rm]'), v=e.target.closest('[data-view]');
   if(u) pick(u.dataset.up);
-  if(r&&await ask(`Hapus ${r.dataset.rm==='s'?'foto serah terima dinas':'foto kegiatan'} tanggal ${fmtISO(isoDay(curDay))}?`)) removePhoto({kind:'day',d:curDay,k:r.dataset.rm});
-  if(v){ const d=await imgData((cur().days[curDay]||{})[v.dataset.view]); if(d) showImage(d,(v.dataset.view==='s'?'Serah terima dinas ':'Foto kegiatan ')+fmtISO(isoDay(curDay))); }
+  if(r&&await ask(`Hapus ${r.dataset.rm==='s'?'foto serah terima dinas':r.dataset.rm==='d'?'dokumen bukti':'foto kegiatan'} tanggal ${fmtISO(isoDay(curDay))}?`)) removePhoto({kind:'day',d:curDay,k:r.dataset.rm});
+  if(v){ const d=await imgData((cur().days[curDay]||{})[v.dataset.view]); if(d) showImage(d,(v.dataset.view==='s'?'Serah terima dinas ':v.dataset.view==='d'?'Dokumen bukti ':'Foto kegiatan ')+fmtISO(isoDay(curDay))); }
   if(e.target.closest('[data-goberkas]')) showTab('berkas');
 });
 $('#ctl').addEventListener('input',e=>{ if(e.target.id==='d-lbl'){ cur().days[curDay].lbl=e.target.value; qDayLater(curDay); renderPreview(); resetResult(); } });
@@ -1281,7 +1281,7 @@ function renderNotes(){
         <button class="btn sm pri" type="button" data-nmulti="${n.id}">Unggah 1 atau 2 dokumen sekaligus</button></div>
     </div>
     <div class="nact"><button class="btn sm" type="button" data-nview="${n.id}">Lihat halaman</button><button class="btn sm" type="button" data-ndel="${n.id}">Hapus halaman</button></div>
-  </div>`).join('') : `<div class="card"><p class="note" style="margin:0">Belum ada halaman keterangan. Tambahkan bila bulan ini ada cuti, diklat, izin sakit, atau kegiatan lain yang perlu dibuktikan.</p></div>`;
+  </div>`).join('') : `<div class="card"><p class="note" style="margin:0">Belum ada halaman keterangan. Tambahkan bila ada keterangan pelengkap yang perlu dipasang di akhir laporan.</p></div>`;
   hydrate(box);
 }
 $('#addNote').addEventListener('click',()=>{
@@ -1372,7 +1372,7 @@ function problems(){
     const o=mo.days[d];
     if(!o||!o.t){ unset++; continue; }
     if(TYPES[o.t].dinas){ if(!(o.s&&o.g)) miss.push(d); else if(dateWarn(d)) date.push(d); }
-    if(TYPES[o.t].special){ const n=noteOf(o); if(!(n&&n.img)) bukti.push(d); }
+    if(TYPES[o.t].special){ if(!docOf(o)) bukti.push(d); }
   }
   if(CLOUD && (pendingSet.size||Q.dead.length||Q.list.length)) L.push({ok:false,t:'Masih ada data atau foto yang belum selesai terkirim ke cloud. Tunggu sampai tulisan "Tersimpan di cloud" muncul.'});
   L.push({ok:!!f.card, t:'Foto smartcard'+(f.card?'':' belum diunggah')});
@@ -1380,7 +1380,7 @@ function problems(){
   L.push({ok:unset===0, t: unset? unset+' hari belum dipilih jenis dinasnya':'Semua hari sudah diisi jenis dinasnya'});
   L.push({ok:miss.length===0, t: miss.length? 'Foto belum lengkap: tanggal '+miss.join(', '):'Semua hari dinas punya dua foto'});
   if(date.length) L.push({ok:false, t:'Tanggal berkas foto kegiatan tidak cocok: tanggal '+date.join(', ')+'. Buka tab Harian untuk memeriksa.'});
-  if(bukti.length) L.push({ok:false, t:'Bukti belum dipilih atau belum ada foto: tanggal '+bukti.join(', ')});
+  if(bukti.length) L.push({ok:false, t:'Dokumen bukti (cuti / kegiatan lain) belum diunggah: tanggal '+bukti.join(', ')});
   const nf=mo.notes.filter(n=>!n.img).length;
   L.push({ok:nf===0, t: nf? nf+' halaman keterangan belum ada foto' : (mo.notes.length? mo.notes.length+' halaman keterangan tambahan siap':'Tidak ada halaman keterangan tambahan')});
   return L;
@@ -1510,8 +1510,8 @@ async function drawDay(x,d){
     const tw=x.measureText(word).width+gap*(word.length-1); let px=1148-tw/2; x.textAlign='left';
     for(const ch of word){ x.fillText(ch,px,438); px+=x.measureText(ch).width+gap; }
   } else if(meta.special){
-    const n=noteOf(o), ci=await loadImg(n&&n.img);
-    framedPhoto(x,ci,...hugBox(ci),false,'Bukti belum dipilih');
+    const ci=await loadImg(docOf(o));
+    framedPhoto(x,ci,...hugBox(ci),false,'Bukti belum diunggah');
     x.strokeStyle='#2f5597'; x.lineWidth=1.2; x.strokeRect(867,157,562,562);
     let fs=84; x.fillStyle='#d90000'; x.textAlign='center';
     do{ x.font=`900 ${fs}px Arial Black, Arial, sans-serif`; fs-=4; } while(x.measureText(lab).width>520 && fs>24);
@@ -2136,7 +2136,7 @@ function stKurang(a){
   if(!a.absen) k.push('Foto absensi belum diunggah');
   if(a.isi<a.hari) k.push(`${a.hari-a.isi} hari belum diisi jenis dinasnya`);
   if(a.lengkap<a.dinas) k.push(`Foto belum lengkap di ${a.dinas-a.lengkap} hari dinas`);
-  if(a.bukti) k.push(`Bukti belum dipilih atau belum ada foto di ${a.bukti} hari`);
+  if(a.bukti) k.push(`Dokumen bukti cuti / kegiatan lain belum diunggah di ${a.bukti} hari`);
   if(a.tgl) k.push(`${a.tgl} foto perlu cek tanggal`);
   if(a.catatanKosong) k.push(`${a.catatanKosong} halaman keterangan tambahan masih kosong`);
   return k;
