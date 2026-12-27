@@ -685,6 +685,34 @@ function hydrate(root){
     imgData(el.dataset.ref).then(d=>{ if(d && el.isConnected) el.src=d; }).catch(()=>{});
   });
 }
+/* Batas ukuran berkas yang masuk ke Drive. Foto JPEG sampai batas ini dipakai apa adanya (tanpa kompres ulang);
+   yang lebih besar dikompres otomatis sampai di bawah batas. Ubah angka ini bila ingin batas lain. */
+const MAX_BYTES = 2*1024*1024;        /* dokumen: serah terima, smartcard, absensi, keterangan tambahan */
+const MAX_BYTES_FOTO = 1*1024*1024;   /* foto kegiatan */
+const MAX_EDGE_CAP = 5000;   /* pengaman memori: sisi terpanjang tidak lebih dari ini */
+const readURL = f => new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=no; r.readAsDataURL(f); });
+const toBlob = (c,q) => new Promise(ok=>c.toBlob(ok,'image/jpeg',q));
+async function fitFile(file,MAX_BYTES=2*1024*1024){
+  if(file.type==='image/jpeg' && file.size<=MAX_BYTES) return readURL(file);   /* sudah kecil: biarkan asli */
+  let bmp;
+  try { bmp = await createImageBitmap(file,{imageOrientation:'from-image'}); }
+  catch(e){ bmp = await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=URL.createObjectURL(file); }); }
+  const w=bmp.width||bmp.naturalWidth, h=bmp.height||bmp.naturalHeight;
+  let k=Math.min(1, MAX_EDGE_CAP/Math.max(w,h)), blob=null;
+  for(let i=0;i<6;i++){
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+    const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
+    blob=await toBlob(c,0.85);
+    if(blob.size<=MAX_BYTES*0.98) break;
+    k*=Math.max(0.5,Math.sqrt(MAX_BYTES*0.92/blob.size));   /* ukuran file kira-kira sebanding dengan jumlah piksel */
+  }
+  if(blob.size>MAX_BYTES){   /* jarang: masih kebesaran, turunkan kualitas */
+    const c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k);
+    const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
+    for(const q of [0.75,0.65,0.55,0.45]){ blob=await toBlob(c,q); if(blob.size<=MAX_BYTES) break; }
+  }
+  return readURL(blob);
+}
 async function shrink(file, maxEdge, q){
   let bmp;
   try { bmp = await createImageBitmap(file,{imageOrientation:'from-image'}); }
@@ -1293,7 +1321,7 @@ async function handleFile(f,t){
   if(!f||!t) return;
   try{
     const edge = t.kind==='day' ? (t.k==='s'?3000:1200) : t.kind==='file' ? FILES.find(x=>x.k===t.k).max : 2000;
-    const url=await shrink(f,edge,t.kind==='day'&&t.k==='g'?.8:(t.kind==='day'&&t.k==='s'?.95:.85));
+    const url=await fitFile(f,(t.kind==='day'&&t.k==='g')?MAX_BYTES_FOTO:MAX_BYTES);
     const gdate=(t.kind==='day'&&t.k==='g') ? await exifDate(f) : '';
     storePhoto(t,url,gdate);
   }catch(err){ toast('Foto tidak bisa dibaca. Coba pilih file gambar lain.'); }
