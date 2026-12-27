@@ -337,6 +337,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
         <div class="thumbs" id="thumbs"></div>
         <div class="actions">
           <button class="btn pri" id="dl" type="button">Unduh PDF (arsip stasiun)</button>
+          <button class="btn" id="dlppt" type="button" title="Cadangan yang bisa diedit di PowerPoint, mis. bila suatu saat data bulan ini sudah dihapus dari Drive">Unduh PPT (cadangan untuk edit)</button>
           <button class="btn" id="send" type="button" disabled>Kirim ke Drive kantor</button>
         </div>
         <p class="note" id="sizeNote"></p>
@@ -1424,7 +1425,7 @@ function framedPhoto(x,img,bx,by,bw,bh,cover,missTxt){
 }
 const FONT='Arial, Helvetica, sans-serif';
 
-async function drawCover(x){
+async function drawCover(x,noText){
   const [bg,dan,cit,sem,kai]=await Promise.all(['bg','danantara','citar','semakin','kai'].map(k=>loadImg(ASSETS[k])));
   x.fillStyle='#fff'; x.fillRect(0,0,W,H);
   if(bg){
@@ -1439,6 +1440,7 @@ async function drawCover(x){
   }
   if(dan) x.drawImage(dan,43,22,155,50); if(cit) x.drawImage(cit,453,27,157,43);
   if(sem) x.drawImage(sem,923,28,107,43); if(kai) x.drawImage(kai,1313,26,90,38);
+  if(noText) return;
   x.fillStyle='#000'; x.textAlign='center'; x.textBaseline='middle'; x.font='bold 37px '+FONT;
   x.fillText('LAPORAN KEGIATAN PENGOPERASIAN',746,176); x.fillText('BULAN '+MONTHS[state.m-1]+' '+state.y,746,216);
   const p=state.profile, rows=[['NAMA',p.nama],['NIPP',p.nipp],['JABATAN',p.jabatan],['UNIT KERJA',p.unit],['DAOP',p.daop]];
@@ -1656,6 +1658,76 @@ $('#thumbs').addEventListener('click',e=>{
   showImage(built.jpg[i],`Halaman ${i+1} dari ${built.jpg.length} · ${built.names[i]}`);
 });
 $('#lbX').addEventListener('click',()=>{ $('#lb').style.cssText=''; $('#lb').hidden=true; vpLock(false); $('#lbImg').removeAttribute('src'); $('#lbImg').style.width=$('#lbImg').style.height=''; LB.bw=LB.bh=0; lbReset(); });
+/* ---------- PPT: cadangan yang bisa diedit (teks, tabel, foto terpisah) ---------- */
+const PPT_URLS=['https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js','https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js'];
+async function loadPptx(){
+  if(window.PptxGenJS) return;
+  for(const u of PPT_URLS){
+    try{ await new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src=u; sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); }); if(window.PptxGenJS) return; }catch(e){}
+  }
+  throw new Error('Pustaka PPT belum termuat. Periksa sambungan internet lalu coba lagi.');
+}
+const IN = v => v/96;   /* piksel halaman -> inci */
+function pptContain(img,bx,by,bw,bh){ const k=Math.min(bw/img.width,bh/img.height), w=img.width*k, h=img.height*k; return [bx+(bw-w)/2,by+(bh-h)/2,w,h]; }
+async function buildPptx(){
+  await loadPptx();
+  const pp=new PptxGenJS(); pp.defineLayout({name:'IMO',width:IN(W),height:IN(H)}); pp.layout='IMO';
+  pp.title='Laporan Kegiatan Pengoperasian '+MONTHS[state.m-1]+' '+state.y;
+  const mo=cur(), prof=state.profile, F='Arial', mc=document.createElement('canvas').getContext('2d');
+  const T=(sl,txt,x0,y0,w0,h0,o)=>sl.addText(txt,{x:IN(x0),y:IN(y0),w:IN(w0),h:IN(h0),fontFace:F,margin:0,fontSize:12,color:'000000',valign:'middle',align:'center',...o});
+  const LN=(sl,x0,y0,w0,h0)=>sl.addShape(pp.ShapeType.line,{x:IN(x0),y:IN(y0),w:IN(w0),h:IN(h0),line:{color:'000000',width:1.2}});
+  const RECT=(sl,x0,y0,w0,h0,col,wd)=>sl.addShape(pp.ShapeType.rect,{x:IN(x0),y:IN(y0),w:IN(w0),h:IN(h0),fill:{type:'none'},line:{color:col||'000000',width:wd||1.2}});
+  const PIC=(sl,img,box,frame)=>{ if(!img) return; sl.addImage({data:img.src,x:IN(box[0]),y:IN(box[1]),w:IN(box[2]),h:IN(box[3])}); if(frame) RECT(sl,...box,'2F5597',0.9); };
+  const COVER=(sl,img,bx,by,bw,bh)=>{ if(!img) return; sl.addImage({data:img.src,x:IN(bx),y:IN(by),w:IN(img.width),h:IN(img.height),sizing:{type:'cover',w:IN(bw),h:IN(bh)}}); RECT(sl,bx,by,bw,bh,'2F5597',0.9); };
+  /* sampul: gambar latar tanpa tulisan + tulisan yang bisa diedit */
+  { const sl=pp.addSlide(), c=document.createElement('canvas'); c.width=W*2; c.height=H*2; const x=c.getContext('2d'); x.scale(2,2); await drawCover(x,true);
+    sl.addImage({data:c.toDataURL('image/jpeg',.85),x:0,y:0,w:IN(W),h:IN(H)});
+    T(sl,'LAPORAN KEGIATAN PENGOPERASIAN',0,150,1492,52,{bold:true,fontSize:27.75}); T(sl,'BULAN '+MONTHS[state.m-1]+' '+state.y,0,190,1492,52,{bold:true,fontSize:27.75});
+    [['NAMA',prof.nama],['NIPP',prof.nipp],['JABATAN',prof.jabatan],['UNIT KERJA',prof.unit],['DAOP',prof.daop]].forEach((r,i)=>{ const y=327+i*39.5-18;
+      T(sl,r[0],118,y,160,36,{bold:true,fontSize:17.25,align:'left'}); T(sl,': '+(r[1]||''),277,y,1000,36,{bold:true,fontSize:17.25,align:'left'}); }); }
+  /* smartcard & absensi */
+  { const sl=pp.addSlide(); T(sl,'FOTO SMARTCARD',0,55,1456,60,{bold:true,fontSize:30}); const im=await loadImg(mo.files.card); if(im) PIC(sl,im,pptContain(im,360,190,736,560)); }
+  { const sl=pp.addSlide(); T(sl,'ABSENSI/DAFTAR HADIR BULAN '+MONTHS[state.m-1]+' '+state.y,0,55,1456,60,{bold:true,fontSize:30});
+    let im=await loadImg(mo.files.absen); if(im) im=await trimmedImg(im); if(im) PIC(sl,im,pptContain(im,28,132,1400,660)); }
+  /* satu slide per hari */
+  for(let d=1; d<=nDays(); d++){
+    const o=mo.days[d]; if(!o||!o.t) continue; const meta=TYPES[o.t], sl=pp.addSlide();
+    RECT(sl,20,18,1420,787); LN(sl,20,72,1420,0); [145,275,855].forEach(px=>LN(sl,px,18,0,787));
+    T(sl,'Hari,\nTanggal',20,18,125,54,{bold:true,fontSize:12.75}); T(sl,'Kegiatan',145,18,130,54,{bold:true,fontSize:12.75});
+    T(sl,'Serah Terima Dinas',275,18,580,54,{bold:true,fontSize:12.75}); T(sl,'Dokumentasi Kegiatan',855,18,585,54,{bold:true,fontSize:12.75});
+    T(sl,DAYN[dowOf(d)]+',\n'+pad(d)+' '+MONTHS[state.m-1]+'\n'+state.y,20,84,125,90,{fontSize:12.75,valign:'top'});
+    const lab=o.t==='LAINNYA'?((o.lbl||'').trim().toUpperCase()||'KEGIATAN LAIN'):meta.label;
+    T(sl,lab,149,84,122,160,{bold:true,fontSize:12.75,valign:'top',color:meta.special?'E00000':'000000'});
+    if(meta.dinas){
+      const [si0,gi]=await Promise.all([loadImg(o.s),loadImg(o.g)]); const si=await trimmedImg(si0);
+      if(si) PIC(sl,si,pptContain(si,283,79,564,717),true); COVER(sl,gi,867,157,562,562);
+    } else if(meta.renwas){
+      RECT(sl,867,157,562,562,'2F5597',0.9); T(sl,'RENWAS',867,157,562,562,{bold:true,fontFace:'Times New Roman',fontSize:72,color:'C00000',charSpacing:8});
+    } else if(meta.special){
+      const ci=await loadImg(docOf(o)); if(ci) PIC(sl,ci,pptContain(ci,283,79,564,717),true);
+      RECT(sl,867,157,562,562,'2F5597',0.9);
+      let fs=84; do{ mc.font=`900 ${fs}px Arial Black, Arial, sans-serif`; fs-=4; } while(mc.measureText(lab).width>520&&fs>24);
+      T(sl,lab,867,157,562,562,{bold:true,fontFace:'Arial Black',fontSize:Math.round((fs+4)*0.75),color:'D90000'});
+    }
+  }
+  /* halaman keterangan tambahan */
+  for(const n of mo.notes){
+    const sl=pp.addSlide(); RECT(sl,22,25,1418,760); LN(sl,276,25,0,760);
+    T(sl,n.text||'',26,36,246,700,{bold:true,fontSize:13.5,valign:'top'});
+    if((n.title||'').trim()) T(sl,n.title.trim(),280,25,1156,50,{bold:true,fontSize:18,color:'E00000'});
+    const a=await loadImg(n.img), b=n.img2?await loadImg(n.img2):null;
+    if(b){ if(a) PIC(sl,a,pptContain(a,388,118,474,607),true); PIC(sl,b,pptContain(b,881,118,474,607),true); }
+    else if(a) PIC(sl,a,pptContain(a,388,118,967,607),true);
+  }
+  const base=`${MONTHS[state.m-1]} ${state.y}_${prof.abbr}_${prof.jabatan}_${prof.nama}_${prof.nipp}`.replace(/[\\/:*?"<>|]/g,'');
+  return {blob:await pp.write({outputType:'blob'}), name:base+'.pptx'};
+}
+$('#dlppt').addEventListener('click',async()=>{
+  const b=$('#dlppt'); b.disabled=true; const old=b.textContent; b.textContent='Menyusun PPT…';
+  try{ const refs=collectRefs(); await pool(refs,4,async r=>{ await loadImg(r); }); const r=await buildPptx(); saveBlob(r.blob,r.name); setMk(`PPT diunduh (${(r.blob.size/1048576).toFixed(1)} MB). Simpan sebagai cadangan yang bisa diedit di PowerPoint.`); }
+  catch(err){ setMk('Gagal membuat PPT: '+(err&&err.message?err.message:'coba lagi.')); }
+  b.disabled=false; b.textContent=old;
+});
 $('#dl').addEventListener('click',async()=>{
   if(!built) return;
   try{
