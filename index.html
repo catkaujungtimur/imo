@@ -245,7 +245,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
 <body>
 
 
-<div id="upwarn" role="alert" hidden>⏳ Proses upload. Tunggu preipal.</div>
+<div id="upwarn" role="alert" hidden>berhasil upload! proses ⏳</div>
 <div class="app">
   <header class="top">
     <div class="logo" aria-hidden="true">IMO</div>
@@ -322,7 +322,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
       <summary>Jadwal dinas sebulan</summary>
       <div id="rbar"></div>
       <div class="rtw" id="rtw"></div>
-      <p class="note" style="margin:6px 0 12px">Ketuk kotak pada tabel untuk mengganti jenis. Tabel dan daftar di bawahnya saling terhubung. 6 = pagi, 7 = siang, 8 = malam, L = libur, R = rest, CT = cuti.</p>
+      <p class="note" style="margin:6px 0 12px">Ketuk kotak pada tabel untuk mengganti jenis. Tabel dan daftar di bawahnya saling terhubung.</p>
       <div class="srows" id="srows"></div>
     </details>
   </section>
@@ -573,8 +573,8 @@ const TYPES = {
   PAGI:{label:'DINAS PAGI',code:'P',dinas:true,color:'--d-pagi'},
   SIANG:{label:'DINAS SIANG',code:'S',dinas:true,color:'--d-siang'},
   MALAM:{label:'DINAS MALAM',code:'M',dinas:true,color:'--d-malam'},
-  LIBUR:{label:'LIBUR',code:'L',dinas:false,color:'--d-libur'},
-  REST:{label:'REST',code:'R',dinas:false,color:'--d-libur'},
+  LIBUR:{label:'LIBUR',code:'L',dinas:false,libur:true,color:'--d-libur'},
+  REST:{label:'REST',code:'R',dinas:false,libur:true,color:'--d-libur'},
   CUTI:{label:'CUTI',code:'C',dinas:false,special:true,color:'--d-cuti'},
   RENWASP:{label:'RENWAS PAGI',code:'RP',dinas:false,renwas:true,color:'--d-pagi'},
   RENWASS:{label:'RENWAS SIANG',code:'RS',dinas:false,renwas:true,color:'--d-siang'},
@@ -1535,11 +1535,11 @@ async function drawDay(x,d){
     const si=await trimmedImg(si0);
     framedPhoto(x,si,...hugBox(si),false,o.s?'Foto gagal dimuat':'Serah terima belum diunggah');
     framedPhoto(x,gi,867,157,562,562,true,o.g?'Foto gagal dimuat':'Foto kegiatan belum diunggah');
-  } else if(meta.renwas){
-    /* Renwas: tanpa serah terima. Kotak dokumentasi berisi tulisan RENWAS. */
+  } else if(meta.renwas||meta.libur){
+    /* Renwas / libur / rest: tanpa serah terima. Kotak dokumentasi berisi tulisan jenisnya. */
     x.strokeStyle='#2f5597'; x.lineWidth=1.2; x.strokeRect(867,157,562,562);
     x.textAlign='center'; x.fillStyle='#c00000';
-    const word='RENWAS', gap=10; let fs=120, fnt;
+    const word=meta.renwas?'RENWAS':meta.label, gap=10; let fs=120, fnt;
     do{ fnt=`bold ${fs}px "Times New Roman", "Liberation Serif", Georgia, serif`; x.font=fnt; fs-=4; }
     while(x.measureText(word).width+gap*(word.length-1)>430 && fs>30);
     const tw=x.measureText(word).width+gap*(word.length-1); let px=1148-tw/2; x.textAlign='left';
@@ -1734,8 +1734,8 @@ async function buildPptx(){
     if(meta.dinas){
       const [si0,gi]=await Promise.all([loadImg(o.s),loadImg(o.g)]); const si=await trimmedImg(si0);
       if(si) PIC(sl,si,pptContain(si,283,79,564,717),true); COVER(sl,gi,867,157,562,562);
-    } else if(meta.renwas){
-      RECT(sl,867,157,562,562,'2F5597',0.9); T(sl,'RENWAS',867,157,562,562,{bold:true,fontFace:'Times New Roman',fontSize:72,color:'C00000',charSpacing:8});
+    } else if(meta.renwas||meta.libur){
+      RECT(sl,867,157,562,562,'2F5597',0.9); T(sl,meta.renwas?'RENWAS':meta.label,867,157,562,562,{bold:true,fontFace:'Times New Roman',fontSize:72,color:'C00000',charSpacing:8});
     } else if(meta.special){
       const ci=await loadImg(docOf(o)); if(ci) PIC(sl,ci,pptContain(ci,283,79,564,717),true);
       RECT(sl,867,157,562,562,'2F5597',0.9);
