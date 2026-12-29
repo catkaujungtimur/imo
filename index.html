@@ -78,6 +78,13 @@ textarea{resize:vertical;line-height:1.4}
 .chip{font-size:12px;font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap}
 .chip.ok{background:var(--ok-bg);color:var(--ok)}
 .chip.warn{background:var(--warn-bg);color:var(--warn)}
+#bulkp{position:fixed;inset:0;z-index:100000;background:var(--bg);display:grid;place-items:center;padding:16px;overflow:auto}
+#bulkp[hidden]{display:none}
+.bp-card{width:min(560px,100%);display:grid;gap:8px}
+.bp-bar{height:16px;background:var(--line);border-radius:99px;overflow:hidden}
+.bp-bar i{display:block;height:100%;width:0;background:#6c6cf0;border-radius:99px;transition:width .5s}
+.bp-big{font-size:26px;font-weight:800;margin:4px 0 0}
+.bp-warn{background:#fde68a;color:#422006;border-radius:8px;padding:8px 10px;font-size:14px;margin:6px 0}
 #upwarn{position:fixed;left:0;right:0;top:0;z-index:99999;background:#facc15;color:#1c1400;font-weight:800;font-size:16px;line-height:1.35;text-align:center;padding:max(8px,env(safe-area-inset-top,0px)) 12px 8px;box-shadow:0 2px 10px rgba(0,0,0,.35);animation:upb 1s ease-in-out infinite}
 @keyframes upb{50%{background:#fde68a}}
 .upr{background:#fde047;color:#422006;font-weight:700;padding:1px 5px;border-radius:5px}
@@ -245,6 +252,14 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
 <body>
 
 
+<div id="bulkp" hidden><div class="bp-card">
+  <h2 id="bp-t" style="margin:0 0 6px">Unduhan massal</h2>
+  <div class="bp-bar"><i id="bp-i"></i></div>
+  <p class="bp-big" id="bp-n"></p><p id="bp-eta" style="margin:2px 0;font-weight:700"></p><p id="bp-now" style="margin:6px 0"></p><p id="bp-c" class="note" style="margin:2px 0"></p>
+  <p class="bp-warn">Biarkan tab ini tetap terbuka dan layar menyala sampai selesai. Jika browser menanyakan izin mengunduh banyak file, pilih Izinkan. Kamu boleh memakai tab lain; kemajuan juga terlihat di menu admin.</p>
+  <div id="bp-list" style="max-height:34vh;overflow:auto;font-size:14px"></div>
+  <div class="actions"><button class="btn" id="bp-stop" type="button">Jeda</button><button class="btn pri" id="bp-close" type="button" hidden>Tutup tab ini</button></div>
+</div></div>
 <div id="upwarn" role="alert" hidden>berhasil upload! proses ⏳</div>
 <div class="app">
   <header class="top">
@@ -345,12 +360,12 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
       <div class="actions"><button class="btn" id="sent-dl" type="button">Unduh PDF yang sudah dikirim</button></div>
       <p class="msg" id="sent-msg" role="status"></p>
     </div>
-    <h2>Buat PDF</h2>
-    <p class="sub">Hasilnya berformat 16:9 seperti PPT bulan lalu. Foto dikecilkan otomatis.</p>
+    <h2>Buat PDF &amp; PPT</h2>
+    <p class="sub">PDF untuk dikirim ke kantor. PPT berformat 16:9 sebagai cadangan yang bisa diedit. Foto dikecilkan otomatis.</p>
     <div class="card">
       <ul class="check" id="checks"></ul>
       <div class="actions">
-        <button class="btn pri" id="mk" type="button">Buat PDF</button>
+        <button class="btn pri" id="mk" type="button">Buat PDF &amp; PPT</button>
       </div>
       <p class="msg" id="mkMsg" role="status"></p>
       <div class="result" id="result" hidden>
@@ -370,7 +385,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
 
 <div id="busy" hidden>Memuat data bulan ini…</div>
 <div class="gate" id="gate" hidden>
-  <a class="btn sm" id="l-home" href="https://catkaujungtimur.github.io/home/" style="position:fixed;top:max(10px,env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));text-decoration:none;color:inherit;display:inline-block;z-index:51">&#127968; Beranda</a>
+  <a id="l-home" href="https://catkaujungtimur.github.io/home/" aria-label="Beranda" title="Beranda" style="position:fixed;top:max(10px,env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));z-index:51;width:52px;height:52px;border-radius:15px;background:#12122b;border:1.5px solid #33335f;color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg></a>
   <form class="gcard" id="gform">
     <div class="logo" aria-hidden="true">IMO</div>
     <h2>Masuk</h2>
@@ -383,8 +398,8 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <button class="link" type="button" id="l-daftar" style="justify-self:start">Belum punya akun? Daftar</button>
     <button class="link" type="button" id="l-daftar-adm" style="justify-self:start;text-align:left">Ingin jadi admin untuk kantornya sendiri? Daftar</button>
     <button class="link" type="button" id="l-admin" style="justify-self:start">Menu admin</button>
-    <button class="btn sm" type="button" id="pwa-btn" hidden style="justify-self:start">Pasang aplikasi di layar utama</button>
-    <p class="note" id="pwa-ios" hidden style="margin:0">Di iPhone: ketuk tombol Bagikan di Safari, lalu pilih "Tambah ke Layar Utama".</p>
+    <button class="btn sm" type="button" id="pwa-btn" style="justify-self:start">Pasang aplikasi di layar utama</button>
+    <p class="note" id="pwa-ios" hidden style="margin:0"></p>
   </form>
 </div>
 <div class="gate" id="reg" hidden>
@@ -441,6 +456,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
         <div class="grid"><div><label for="s-bulan">Bulan</label><input type="month" id="s-bulan"></div>
           <div class="actions" style="align-self:end"><button class="btn" id="s-load" type="button">Muat status</button></div></div>
         <p class="msg" id="s-msg" role="status"></p>
+        <div id="bulkbar"></div>
         <div id="s-hasil"></div></div>
       <div class="asec"><h3>Anggota</h3><div id="a-list"></div>
         <div id="am-home"></div>
@@ -1683,6 +1699,12 @@ $('#mk').addEventListener('click',async()=>{
     $('#send').disabled=!(CLOUD&&state.office); $('#send').hidden=CLOUD&&!state.office;
     $('#sendNote').textContent = !CLOUD ? 'Kirim ke Drive kantor aktif setelah penyimpanan cloud terpasang.' : (state.office?'':'PDF kamu unduh, lalu kirim ke kantormu sendiri.');
     $('#result').hidden=false; setMk('PDF siap. Ketuk halaman untuk memeriksa. Zoom di pembaca PDF untuk membaca tulisan kecil.');
+    if(!state.helper){
+      const my=built; $('#dlppt').disabled=true; setMk('PDF siap. Sekarang menyusun PPT…'); await tick();
+      try{ my.ppt=await buildPptx(); if(built===my) setMk('PDF dan PPT siap. Ketuk halaman untuk memeriksa. Zoom di pembaca PDF untuk membaca tulisan kecil.'); }
+      catch(e){ my.ppt=null; if(built===my) setMk('PDF siap. PPT belum berhasil disusun otomatis; tombol Unduh PPT akan mencoba lagi.'); }
+      $('#dlppt').disabled=false;
+    }
   }catch(err){ setMk('Gagal membuat PDF: '+(err&&err.message?err.message:'coba lagi.')); }
   btn.disabled=false;
 });
@@ -1758,7 +1780,7 @@ async function buildPptx(){
 async function makePptx(){ const refs=collectRefs(); await pool(refs,4,async r=>{ await loadImg(r); }); const r=await buildPptx(); saveBlob(r.blob,r.name); return r; }
 $('#dlppt').addEventListener('click',async()=>{
   const b=$('#dlppt'); b.disabled=true; const old=b.textContent; b.textContent='Menyusun PPT…';
-  try{ const r=await makePptx(); setMk(`PPT diunduh (${(r.blob.size/1048576).toFixed(1)} MB). Simpan sebagai cadangan yang bisa diedit di PowerPoint.`); }
+  try{ const r=(built&&built.ppt)?(saveBlob(built.ppt.blob,built.ppt.name),built.ppt):await makePptx(); setMk(`PPT diunduh (${(r.blob.size/1048576).toFixed(1)} MB). Simpan sebagai cadangan yang bisa diedit di PowerPoint.`); }
   catch(err){ setMk('Gagal membuat PPT: '+(err&&err.message?err.message:'coba lagi.')); }
   b.disabled=false; b.textContent=old;
 });
@@ -2222,7 +2244,7 @@ async function stLoad(){
     h+=`</tbody></table></div>`;
     const sp=r.anggota.filter(a=>a.siap).length, kp=r.anggota.filter(a=>a.pdf).length;
     h+=`<p class="note" style="margin:6px 0">${sp} dari ${r.anggota.length} anggota sudah lengkap (✅). ${kp} sudah mengirim PDF ke Drive kantor.</p>`;
-    if(kp) h+=`<div class="actions"><button class="btn" type="button" id="s-all">Unduh semua PDF (${kp})</button></div>`;
+    h+=`<div class="actions"><button class="btn" type="button" data-bulk="pdf">Download semua PDF</button><button class="btn" type="button" data-bulk="ppt">Download semua PPT</button></div>`;
     $('#s-hasil').innerHTML=h;
   }catch(err){ $('#s-msg').textContent=(err&&err.message)||'Gagal memuat.'; }
 }
@@ -2250,17 +2272,17 @@ function stKurang(a){
 function saveBlob(blob,name){
   const u=URL.createObjectURL(blob), a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),30000);
 }
-async function stGetPdf(a,note){
+async function stGetPdf(a,note,tok,mon){
   const parts=[]; let total=1;
   for(let i=0;i<total;i++){
     note(`${a.nama}: bagian ${i+1}…`);
-    let r; for(let tr=0;;tr++){ try{ r=await api('adminGetPdf',{token:AD.token,nipp:a.nipp,sid:a.sid,month:ST.month,part:i}); break; }catch(e){ if(e&&e.net&&tr<2){ await sleep(1500); continue; } throw e; } }
+    let r; for(let tr=0;;tr++){ try{ r=await api('adminGetPdf',{token:tok||AD.token,nipp:a.nipp,sid:a.sid,month:mon||ST.month,part:i}); break; }catch(e){ if(e&&e.net&&tr<2){ await sleep(1500); continue; } throw e; } }
     total=r.total; parts.push(Uint8Array.from(atob(r.data),c=>c.charCodeAt(0))); if(i===0) a._name=r.name;
   }
-  saveBlob(new Blob(parts,{type:'application/pdf'}),a._name||`IMO_${a.nipp}_${ST.month}.pdf`);
+  saveBlob(new Blob(parts,{type:'application/pdf'}),a._name||`IMO_${a.nipp}_${mon||ST.month}.pdf`);
 }
 $('#s-hasil').addEventListener('click',async e=>{
-  const h=e.target.closest('[data-help]'), g=e.target.closest('[data-getpdf]'), gp=e.target.closest('[data-getppt]'), all=e.target.closest('#s-all');
+  const h=e.target.closest('[data-help]'), g=e.target.closest('[data-getpdf]'), gp=e.target.closest('[data-getppt]'), bk=e.target.closest('[data-bulk]');
   try{
     if(g){
       const a=ST.list[+g.dataset.getpdf], kurang=stKurang(a);
@@ -2294,7 +2316,7 @@ $('#s-hasil').addEventListener('click',async e=>{
         }
       }catch(err){ try{ if(w) w.close(); }catch(x){} throw err; }
     }
-    if(all){ all.disabled=true; for(const a of ST.list){ if(!a.pdf) continue; await stGetPdf(a,t=>$('#s-msg').textContent=t); await sleep(700); } $('#s-msg').textContent='Semua PDF diunduh.'; all.disabled=false; }
+    if(bk){ await bulkStart(bk.dataset.bulk); }
     if(h){
       const a=ST.list[+h.dataset.help];
       const w=window.open('about:blank','_blank');
@@ -2328,10 +2350,150 @@ $('#clearDemo').addEventListener('click',()=>{
 /* ---------- PWA: pasang di layar utama ---------- */
 let pwaEv=null;
 if('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); pwaEv=e; $('#pwa-btn').hidden=false; });
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); pwaEv=e; });
 window.addEventListener('appinstalled',()=>{ pwaEv=null; $('#pwa-btn').hidden=true; toast('Aplikasi terpasang di layar utama.'); });
-$('#pwa-btn').addEventListener('click',async()=>{ if(!pwaEv) return; pwaEv.prompt(); try{ await pwaEv.userChoice; }catch(e){} pwaEv=null; $('#pwa-btn').hidden=true; });
-if(/iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) $('#pwa-ios').hidden=false;
+const PWA_ON = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+if(PWA_ON) $('#pwa-btn').hidden=true;
+$('#pwa-btn').addEventListener('click',async()=>{
+  if(pwaEv){ pwaEv.prompt(); try{ await pwaEv.userChoice; }catch(e){} pwaEv=null; return; }
+  const ua=navigator.userAgent, n=$('#pwa-ios'); let t;
+  if(/iphone|ipad|ipod/i.test(ua)) t='Di iPhone/iPad (Safari): ketuk tombol Bagikan, lalu pilih "Tambah ke Layar Utama".';
+  else if(/firefox|fxios/i.test(ua) && /android/i.test(ua)) t='Di Firefox Android: ketuk menu ⋮, lalu pilih "Pasang" atau "Tambahkan ke layar utama".';
+  else if(/firefox/i.test(ua)) t='Firefox di komputer belum bisa memasang aplikasi web. Pakai Chrome atau Edge, atau buka lewat HP.';
+  else if(/samsungbrowser/i.test(ua)) t='Di Samsung Internet: ketuk menu ☰, lalu "Tambahkan halaman ke" → "Layar utama".';
+  else if(/android/i.test(ua)) t='Di Chrome Android: ketuk menu ⋮, lalu pilih "Pasang aplikasi" atau "Tambahkan ke layar utama".';
+  else t='Di Chrome atau Edge komputer: klik ikon pasang di ujung kanan bilah alamat, atau menu ⋮ → "Pasang IMO".';
+  n.textContent=t; n.hidden=false;
+});
+
+
+/* ---------- unduh massal (admin): satu anggota per satu waktu, bisa dilanjutkan ---------- */
+const BK='imo.bulk';
+const bulkGet=()=>{ try{ return JSON.parse(localStorage.getItem(BK)||'null'); }catch(e){ return null; } };
+const bulkPut=j=>{ try{ if(j) localStorage.setItem(BK,JSON.stringify(j)); else localStorage.removeItem(BK); }catch(e){} };
+const bkKey=it=>it.nipp+'|'+it.sid;
+function bulkStat(j){ let ok=0,skip=0,bad=0; j.items.forEach(it=>{ const d=j.done[bkKey(it)]; if(!d) return; if(d.s==='ok') ok++; else if(d.s==='skip') skip++; else bad++; }); return {n:j.items.length,ok,skip,bad,done:ok+skip+bad}; }
+const mmss=ms=>{ ms=Math.max(0,Math.round(ms/1000)); return String(Math.floor(ms/60)).padStart(2,'0')+':'+String(ms%60).padStart(2,'0'); };
+const bkName=j=>(j.kind==='pdf'?'PDF':'PPT')+' · '+(MONTHS[+j.month.slice(5)-1]||'')+' '+j.month.slice(0,4);
+async function bulkStart(kind){
+  if(!ST.list.length){ $('#s-msg').textContent='Muat status dulu.'; return; }
+  const old=bulkGet(); if(old&&!old.fin){ $('#s-msg').textContent='Masih ada unduhan massal yang belum selesai. Lanjutkan atau batalkan dulu (kotak di atas tabel).'; return; }
+  const items=[], done={}; let todo=0, sent=0;
+  ST.list.forEach(a=>{
+    const it={nipp:a.nipp,sid:a.sid,nama:a.nama,pdf:!!a.pdf,name:a.pdf&&a.pdf.name||''}; items.push(it);
+    if(kind==='pdf'){ const k=stKurang(a); if(k.length) done[bkKey(it)]={s:'skip',m:k[0]+(k.length>1?` (+${k.length-1} lainnya)`:'')}; else{ todo++; if(a.pdf) sent++; } }
+    else{ if(!(a.isi>0)) done[bkKey(it)]={s:'skip',m:'Belum ada data sama sekali'}; else todo++; }
+  });
+  if(!todo){ await ask(kind==='pdf'?'Belum ada anggota yang datanya lengkap, jadi belum ada PDF yang bisa diunduh.':'Belum ada anggota yang punya data bulan ini.',{title:'Tidak ada yang bisa diunduh',ok:'Mengerti',no:'Tutup',danger:false}); return; }
+  const per=kind==='pdf'?45:30, est=Math.ceil((todo-sent)*per/60+sent*0.1);
+  const w=window.open('about:blank','_blank');
+  const yes=await ask(`Akan diunduh ${todo} ${kind.toUpperCase()}`+(kind==='pdf'&&sent?` (${sent} di antaranya PDF yang sudah terkirim, langsung diambil dari Drive)`:'')+`, satu anggota per satu waktu, perkiraan awal sekitar ${est} menit.\n\n${items.length-todo} anggota dilewati karena datanya belum lengkap.\n\nSelama berjalan:\n• Biarkan tab baru yang terbuka tetap terbuka dan layar menyala.\n• Jika browser menanyakan izin mengunduh banyak file, pilih Izinkan.\n• Kemajuan tampil di tab itu dan di kotak atas tabel ini.\n• Jika terhenti, tekan Lanjutkan: yang sudah selesai tidak diulang.`,{title:'Download semua '+kind.toUpperCase(),ok:'Mulai',no:'Batal',danger:false});
+  if(!yes){ try{ if(w) w.close(); }catch(e){} return; }
+  bulkPut({id:Date.now().toString(36),kind,month:ST.month,token:AD.token,items,done,t:Date.now(),hb:0,fin:false});
+  bulkOpen(w); bulkBanner();
+}
+function bulkOpen(w){
+  w=w||window.open('about:blank','_blank');
+  if(!w){ $('#s-msg').textContent='Pop-up diblokir. Izinkan pop-up untuk situs ini, lalu tekan Lanjutkan.'; return; }
+  w.location.href=location.href.split('#')[0]+'#bulk';
+}
+function bulkBanner(){
+  const el=$('#bulkbar'); if(!el||!AD.token){ if(el) el.innerHTML=''; return; }
+  const j=bulkGet(); if(!j){ el.innerHTML=''; return; }
+  const st=bulkStat(j), pct=Math.round(st.done*100/Math.max(1,st.n)), live=j.hb&&Date.now()-j.hb<10000;
+  let h=`<div class="um ${j.fin&&!st.bad?'ok':'info'}" style="display:grid;gap:8px"><p style="margin:0"><b>Unduhan massal ${esc(bkName(j))}</b></p><div class="bp-bar"><i style="width:${pct}%"></i></div><p style="margin:0">${st.done} dari ${st.n} · ${pct}% · berhasil ${st.ok} · dilewati ${st.skip} · gagal ${st.bad}`;
+  if(j.fin) h+=` · <b>selesai</b>`; else if(live) h+=` · berjalan di tab lain${j.eta?`, perkiraan sisa ${mmss(j.eta)}`:''}`; else h+=` · <b>terhenti</b>${j.why?`: ${esc(j.why)}`:''}`;
+  h+=`</p><div class="actions">`;
+  if(!j.fin&&!live) h+=`<button class="btn sm pri" type="button" data-bk="go">Lanjutkan</button>`;
+  if(j.fin&&st.bad) h+=`<button class="btn sm pri" type="button" data-bk="retry">Coba lagi yang gagal</button>`;
+  h+=`<button class="btn sm" type="button" data-bk="${j.fin?'clear':'cancel'}">${j.fin?'Tutup catatan':'Batalkan'}</button></div></div>`;
+  el.innerHTML=h;
+}
+$('#bulkbar').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-bk]'); if(!b) return; const j=bulkGet(); if(!j) return;
+  if(b.dataset.bk==='go'){ j.token=AD.token; j.why=''; bulkPut(j); bulkOpen(); }
+  if(b.dataset.bk==='retry'){ j.items.forEach(it=>{ const d=j.done[bkKey(it)]; if(d&&d.s==='gagal') delete j.done[bkKey(it)]; }); j.fin=false; j.token=AD.token; j.why=''; bulkPut(j); bulkOpen(); }
+  if(b.dataset.bk==='cancel'&&await ask('Batalkan unduhan massal? File yang sudah terunduh tetap ada di perangkat.',{title:'Batalkan',ok:'Ya, batalkan',no:'Kembali'})) bulkPut(null);
+  if(b.dataset.bk==='clear') bulkPut(null);
+  bulkBanner();
+});
+window.addEventListener('storage',e=>{ if(e.key===BK) bulkBanner(); });
+setInterval(bulkBanner,3000);
+
+async function bulkOne(job,it,note){
+  const a={nipp:it.nipp,sid:it.sid,nama:it.nama,_name:it.name};
+  if(job.kind==='pdf'&&it.pdf){ await stGetPdf(a,note,job.token,job.month); return {s:'ok',m:'PDF terkirim diambil dari Drive'}; }
+  note('Membuka data anggota…');
+  let r; for(let tr=0;;tr++){ try{ r=await api('adminImpersonate',{token:job.token,nipp:it.nipp,sid:it.sid}); break; }catch(e){ if(e&&e.net&&tr<2){ await sleep(2000); continue; } throw e; } }
+  state.months={}; dataMem.clear(); imgCache.clear(); built=null;
+  await afterLogin(r,it.nipp,false); if(r.terbatas) $('#pinbox').hidden=true;
+  if(job.kind==='ppt'){ note('Menyusun PPT…'); const o=await makePptx(); return {s:'ok',m:(o.blob.size/1048576).toFixed(1)+' MB'}; }
+  note('Menyusun PDF…'); showTab('pdf'); $('#mk').click();
+  for(let i=0;i<900&&!built&&!/Gagal|belum termuat|belum selesai/.test($('#mkMsg').textContent);i++){ note($('#mkMsg').textContent||'Menyusun PDF…'); await sleep(400); }
+  if(!built) throw new Error($('#mkMsg').textContent||'PDF gagal disusun');
+  const sz=(built.blob.size/1048576).toFixed(1)+' MB'; built.doc.save(built.name); return {s:'ok',m:sz};
+}
+async function runBulk(){
+  const P=$('#bulkp'); P.hidden=false;
+  let job=bulkGet(); if(!job){ $('#bp-t').textContent='Tidak ada tugas'; $('#bp-now').textContent='Catatan unduhan massal tidak ditemukan. Mulai lagi dari menu admin.'; $('#bp-stop').hidden=true; $('#bp-close').hidden=false; return; }
+  const WK=Math.random().toString(36).slice(2);
+  for(let i=0;i<8&&job.hb&&Date.now()-job.hb<10000&&job.wk!==WK;i++){ $('#bp-now').textContent='Menunggu tab sebelumnya berhenti…'; await sleep(2000); job=bulkGet()||job; }
+  if(job.hb&&Date.now()-job.hb<10000){ $('#bp-t').textContent='Sudah berjalan'; $('#bp-now').textContent='Unduhan ini masih berjalan di tab lain. Tutup tab ini.'; $('#bp-stop').hidden=true; $('#bp-close').hidden=false; return; }
+  job.wk=WK; job.hb=Date.now(); bulkPut(job);
+  state.helper=true; const [y,m]=job.month.split('-').map(Number); state.y=y; state.m=m;
+  let running=true, stopReq=false, cur0=0, wl=null; const durs=[];
+  const getWl=async()=>{ try{ if(navigator.wakeLock&&document.visibilityState==='visible') wl=await navigator.wakeLock.request('screen'); }catch(e){} };
+  getWl(); document.addEventListener('visibilitychange',getWl);
+  window.addEventListener('beforeunload',e=>{ if(running){ e.preventDefault(); e.returnValue=''; } });
+  $('#bp-stop').onclick=()=>{ stopReq=true; $('#bp-stop').disabled=true; $('#bp-stop').textContent='Menjeda setelah anggota ini…'; };
+  $('#bp-close').onclick=()=>{ running=false; try{ window.close(); }catch(e){} };
+  let note='Menyiapkan…', who='';
+  const avg=()=>durs.length?durs.reduce((a,b)=>a+b,0)/durs.length:(job.kind==='pdf'?45000:30000);
+  const paint=()=>{
+    const st=bulkStat(job), pct=Math.round(st.done*100/Math.max(1,st.n)), left=st.n-st.done;
+    const eta=running?Math.max(0,avg()*left-(cur0?Date.now()-cur0:0)):0; job.eta=eta;
+    $('#bp-t').textContent='Unduhan massal '+bkName(job); $('#bp-i').style.width=pct+'%';
+    $('#bp-n').textContent=`${st.done} dari ${st.n} · ${pct}%`;
+    $('#bp-eta').textContent=running?`Perkiraan sisa waktu: ${mmss(eta)}`:'';
+    $('#bp-now').textContent=running&&who?`Sedang: ${who} — ${note}`:'';
+    $('#bp-c').textContent=`Berhasil ${st.ok} · Dilewati ${st.skip} · Gagal ${st.bad}`;
+    document.title=running?`(${pct}%) Unduh semua ${job.kind.toUpperCase()}`:`Selesai · IMO`;
+  };
+  const tm=setInterval(()=>{ const j=bulkGet(); if(j&&j.id===job.id){ j.hb=Date.now(); j.eta=job.eta; j.wk=WK; bulkPut(j); } paint(); },1000);
+  let consec=0, why='', cancelled=false;
+  for(const it of job.items){
+    if(job.done[bkKey(it)]) continue;
+    if(stopReq){ why='Dijeda oleh admin.'; break; }
+    const live=bulkGet(); if(!live||live.id!==job.id){ cancelled=true; break; }
+    who=it.nama; cur0=Date.now(); note='Mulai…'; paint();
+    let res=null;
+    for(let at=0;at<2&&!res;at++){
+      try{ res=await bulkOne(job,it,t=>{ note=t; }); }
+      catch(e){ if(e&&e.code==='auth'){ res={s:'auth'}; } else if(at===1) res={s:'gagal',m:(e&&e.message)||'Gagal'}; else{ note='Mengulang…'; await sleep(2500); } }
+    }
+    if(res.s==='auth'){ why='Sesi admin habis. Masuk lagi di tab admin, lalu tekan Lanjutkan.'; break; }
+    job.done[bkKey(it)]=res; durs.push(Date.now()-cur0); cur0=0;
+    consec=res.s==='gagal'?consec+1:0;
+    const j2=bulkGet(); if(!j2||j2.id!==job.id){ cancelled=true; break; }
+    job.hb=Date.now(); bulkPut(job);
+    built=null; state.months={}; dataMem.clear(); imgCache.clear(); paint();
+    if(consec>=3){ why='Berhenti karena 3 kegagalan berturut-turut. Periksa sambungan internet, lalu tekan Lanjutkan.'; break; }
+    await sleep(1500);
+  }
+  running=false; clearInterval(tm); who=''; cur0=0;
+  if(wl){ try{ wl.release(); }catch(e){} }
+  const st=bulkStat(job);
+  if(cancelled){ $('#bp-t').textContent='Dibatalkan'; $('#bp-now').textContent='Unduhan dibatalkan dari menu admin.'; }
+  else{
+    const fin=st.done>=st.n; job.fin=fin; job.why=fin?'':why; job.hb=0; job.eta=0; job.wk=''; if(fin||why) job.token=fin?'':job.token; bulkPut(job); paint();
+    $('#bp-t').textContent=fin?'Selesai':'Terhenti'; document.title=fin?'Selesai · IMO':'Terhenti · IMO';
+    $('#bp-now').textContent=fin?'Semua anggota sudah diproses.':why;
+    const probs=job.items.filter(it=>{ const d=job.done[bkKey(it)]; return d&&d.s!=='ok'; });
+    if(probs.length) $('#bp-list').innerHTML='<b>Tidak terunduh:</b><ul>'+probs.map(it=>{ const d=job.done[bkKey(it)]; return `<li><b>${esc(it.nama)}</b>: ${esc(d.m||'')}${d.s==='gagal'?' <i>(gagal)</i>':''}</li>`; }).join('')+'</ul>';
+    if(!fin) $('#bp-now').textContent+=' Kemajuan tersimpan; lanjutkan dari menu admin.';
+  }
+  $('#bp-stop').hidden=true; $('#bp-close').hidden=false;
+}
 
 /* ---------- mulai ---------- */
 async function boot(){
@@ -2340,6 +2502,7 @@ async function boot(){
     makeDemo(); seedDemo(); curDay=firstIncomplete(); renderSched(); renderFiles(); renderNotes(); renderChecks(); refreshHarian(); return;
   }
   $('#demoBar').hidden=true; $('#gate').hidden=false; renderSched(); renderChecks(); refreshHarian();
+  if(location.hash==='#bulk'){ state.helper=true; await runBulk(); return; }
   let hp=null; try{ hp=JSON.parse(localStorage.getItem('imo.help')||'null'); localStorage.removeItem('imo.help'); }catch(e){}
   if(hp&&hp.r&&Date.now()-hp.t<120000){
     state.helper=true;
