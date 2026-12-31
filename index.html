@@ -252,7 +252,7 @@ header.top .hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-co
 .rtab th,.rtab td{border:1px solid var(--line);padding:2px 4px;text-align:center;white-space:nowrap}
 .rtab td.nm{text-align:left;position:sticky;left:0;background:var(--surface)}
 .rc{min-width:22px}.rc.PAGI{background:#fde9a8}.rc.SIANG{background:#fbc98a}.rc.MALAM{background:#b9c6f2}.rc.LIBUR{background:#f5a3a3}.rc.REST{background:#a8c8ee}.rc.CUTI{background:#fff27a}.rc.LAINNYA{background:#d9d9d9}
-.rc.manual{outline:2px solid #c0392b;outline-offset:-2px}.rc.ubah{box-shadow:inset 0 -3px #1a7f4b}
+.rc.jaga{outline:2px solid #e67e22;outline-offset:-2px}.rc sup{font-size:9px}.rc.manual{outline:2px solid #c0392b;outline-offset:-2px}.rc.ubah{box-shadow:inset 0 -3px #1a7f4b}
 .rc.baru{}
 @media (prefers-color-scheme:dark){.rc{color:#111}}
 .asec h3{font:700 15px var(--font-head)}
@@ -295,6 +295,7 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
     <span class="chip warn" id="p-note" hidden>Bulan lalu / revisi</span>
   </div>
 
+  <div id="kwarn" hidden role="alert" style="background:#fde68a;color:#422006;font-weight:700;border-radius:10px;padding:8px 12px;margin:0 0 10px;max-width:760px"></div>
   <nav class="tabs" role="tablist" aria-label="Bagian laporan">
     <button role="tab" aria-selected="true" data-tab="profil" id="t-profil" type="button">Profil</button>
     <button role="tab" aria-selected="false" data-tab="harian" id="t-harian" type="button">Harian</button>
@@ -455,7 +456,8 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
       <div class="asec"><h3>Jadwal dinas bulanan (roster)</h3>
         <p class="note" style="margin:0">Salin roster dari Excel (termasuk kolom NIPP dan baris tanggal 1 2 3 …) lalu tempel di bawah. NIPP yang sudah terdaftar di stasiun utama otomatis dibuatkan jadwalnya. Anggota tetap bisa mengubah jadwalnya sendiri.</p>
         <div class="grid"><div><label for="r-bln">Bulan roster</label><div style="display:flex;gap:8px"><select id="r-bln" aria-label="Bulan" style="flex:1"></select><select id="r-thn" aria-label="Tahun" style="width:96px"></select></div><input type="hidden" id="r-bulan"></div>
-          <label class="chk" for="r-timpa" style="align-self:end"><input type="checkbox" id="r-timpa"> Timpa juga perubahan manual anggota</label></div>
+          <label class="chk" for="r-timpa" style="align-self:end"><input type="checkbox" id="r-timpa"> Timpa juga perubahan manual anggota</label>
+          <label class="chk full" for="r-lindung"><input type="checkbox" id="r-lindung" checked> Lindungi hari yang sudah berisi dokumen (jenis harinya tidak diubah)</label></div>
         <textarea id="r-text" rows="6" placeholder="Tempel di sini (Ctrl+V)" aria-label="Tempel roster dari Excel" style="font:12px/1.3 monospace;width:100%;box-sizing:border-box"></textarea>
         <div class="actions"><button class="btn" id="r-cek" type="button">Periksa dulu</button><button class="btn pri" id="r-simpan" type="button" disabled>Simpan jadwal</button></div>
         <label class="chk" for="r-lanjut" id="r-lanjutw" hidden><input type="checkbox" id="r-lanjut"> Saya yakin bulannya benar, tetap lanjutkan</label>
@@ -470,6 +472,16 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
         <p class="msg" id="s-msg" role="status"></p>
         <div id="bulkbar"></div>
         <div id="s-hasil"></div></div>
+      <div class="asec" id="a-sec-abs"><h3>Absensi / daftar hadir bulanan</h3>
+        <p class="note" style="margin:0">Unggah satu foto daftar hadir dari sini. Setelah memilih foto, kamu ditanya dipakai untuk seluruh anggota atau hanya anggota tertentu. Anggota tetap bisa menggantinya dengan unggahan sendiri.</p>
+        <div class="grid"><div><label for="ab-bln">Bulan</label><div style="display:flex;gap:8px"><select id="ab-bln" aria-label="Bulan" style="flex:1"></select><select id="ab-thn" aria-label="Tahun" style="width:100px"></select></div></div>
+          <div id="ab-sidw" hidden><label for="ab-sid">Stasiun</label><select id="ab-sid"></select></div></div>
+        <div class="actions"><button class="btn pri" type="button" id="ab-go">Pilih foto absensi</button></div>
+        <input type="file" id="ab-file" accept="image/*" hidden>
+        <div id="ab-pick" hidden class="um info" style="display:grid;gap:8px"><b>Pilih anggota yang memakai absensi ini</b><div id="ab-mem" style="display:grid;gap:4px;max-height:40vh;overflow:auto"></div><div class="actions"><button class="btn sm" type="button" id="ab-all">Pilih semua</button><button class="btn sm pri" type="button" id="ab-apply">Terapkan</button><button class="btn sm" type="button" id="ab-cancel">Batal</button></div></div>
+        <p class="msg" id="ab-msg" role="status"></p>
+        <div id="ab-list"></div>
+      </div>
       <div class="asec"><h3>Anggota</h3><div id="a-list"></div>
         <div id="am-home"></div>
         <form id="a-mform" class="grid">
@@ -855,6 +867,8 @@ function storePhoto(t,url,gdate){
   let ref=url;
   if(CLOUD){ ref='tmp-'+(++tmpN); dataMem.set(ref,url); pendingSet.add(ref); }
   slotSet(mo,t,ref);
+  if(t.kind==='file'&&t.k==='card'&&mk>=bulanIni()){ mo.kartu={id:'',exp:''}; mo.src=Object.assign({},mo.src,{card:'own'}); Object.keys(state.months).forEach(x=>{ if(x!==mk) delete state.months[x]; }); }
+  if(t.kind==='file'&&t.k==='absen') mo.src=Object.assign({},mo.src,{absen:'own'});
   if(t.kind==='day'){
     const o=mo.days[t.d];
     if(t.k==='g'){ o.gdate=gdate||''; o.gx=gdate?1:0; delete o.gok; }
@@ -877,6 +891,8 @@ function storePhoto(t,url,gdate){
 function removePhoto(t){
   const mo=cur(), mk=key();
   slotSet(mo,t,'');
+  if(t.kind==='file'&&t.k==='card'&&mk>=bulanIni()){ mo.kartu=null; Object.keys(state.months).forEach(x=>{ if(x!==mk) delete state.months[x]; }); }
+  if(t.kind==='file'&&t.k==='absen'&&(mo.src||{}).absenAdmin) setTimeout(async()=>{ if(!Q.list.length&&!pendingSet.size){ delete state.months[mk]; if(mk===key()){ await loadMonth(); refreshAll(); } } },3500);
   if(t.kind==='day' && t.k==='g'){ const o=mo.days[t.d]; if(o){ delete o.gdate; delete o.gx; delete o.gok; } }
   if(CLOUD) enqueue('Hapus foto',()=>api('delPhoto',{...auth(),month:mk,target:targetOf(t)}));
   lastSaved=null; refreshAll(); resetResult();
@@ -914,6 +930,8 @@ function dateWarn(d){
   if(diff===0 || (o.t==='MALAM' && diff===1)) return '';
   return `Foto kegiatan ini diambil pada <b>${fmtISO(o.gdate)}</b>, sedangkan halaman ini untuk <b>${fmtISO(isoDay(d))}</b>. Pastikan kamu memilih tanggal yang benar.`;
 }
+/* hari bukan dinas tetapi masih menyimpan foto dari jenis dinas sebelumnya (mis. roster diubah admin) */
+function dokYatim(o){ const m=o&&TYPES[o.t]; return !!(m&&!m.dinas&&(o.s||o.g)); }
 function dayState(d){
   const o=cur().days[d]; if(!o||!o.t) return {cls:'na',txt:'Belum diisi',mk:'·'};
   if(!TYPES[o.t].dinas){
@@ -947,6 +965,7 @@ function showTab(n){
   window.scrollTo({top:0});
 }
 function refreshAll(){
+  try{ renderKwarn(); }catch(e){}
   refreshHarian();
   if(!$('#sec-berkas').hidden){ renderFiles(); renderNotes(); }
   renderChecks();
@@ -1027,7 +1046,7 @@ async function loadMonth(){
   const mk=key(); $('#busy').hidden=false;
   try{
     const r=await api('getMonth',{...auth(),month:mk});
-    state.months[mk]={days:r.data.days||{},files:r.data.files||{},notes:r.data.notes||[],pdf:r.pdf||null};
+    state.months[mk]={days:r.data.days||{},files:r.data.files||{},notes:r.data.notes||[],pdf:r.pdf||null,kartu:r.kartu||null,src:r.src||{}};
     defaultRefs(state.months[mk]);
   }catch(e){
     if(e&&e.code==='auth'){ logout(true,'Sesi berakhir. Silakan masuk lagi.'); }
@@ -1101,6 +1120,7 @@ const rosterLabel = (t,l) => t==='LAINNYA' ? ((l||'').trim()||'KEGIATAN LAIN') :
 function renderMsg(){
   const o=cur().days[curDay]||{}; let h='';
   if(o.rt && o.rt!==o.t) h+=`<div class="um info"><p><b>Roster admin: ${esc(rosterLabel(o.rt,o.rl))}</b>${o.rc?` (kode ${esc(o.rc)})`:''} untuk tanggal ini. ${o.t?'Pilihanmu saat ini berbeda.':'Kamu belum memilih.'}</p><button class="btn sm" type="button" data-um="rost">Ikuti roster</button></div>`;
+  if(dokYatim(o)) h+=`<div class="um warn" style="background:#fde68a;color:#422006"><p><b>Ada dokumen tersimpan dari dinas sebelumnya.</b> Hari ini sekarang tercatat <b>${esc(rosterLabel(o.t,o.lbl))}</b>, jadi dokumen itu <b>tidak ikut PDF</b>. Dokumennya tidak hilang. Jika seharusnya hari ini dinas, tanyakan ke admin (mungkin roster salah) atau ganti jenis hari lewat pilihan di atas.</p></div>`;
   const w=dateWarn(curDay);
   if(w) h+=`<div class="um warn"><p><b>Periksa tanggal.</b> ${w}</p><div class="fbtns"><button class="btn sm" type="button" data-um="ok">Tanggal sudah benar</button><button class="btn sm" type="button" data-um="rm">Hapus foto kegiatan</button></div></div>`;
   if(lastSaved && lastSaved.d===curDay && !w){
@@ -1309,22 +1329,53 @@ $('#srows').addEventListener('change',e=>{ const s=e.target.closest('[data-sd]')
 
 /* ---------- berkas ---------- */
 const FILES = [
-  {k:'card',t:'Foto smartcard',p:'Foto kartu tanda pengenal. Tampil di halaman 2.',max:1600},
+  {k:'card',t:'Foto smartcard',p:'Foto kartu tanda pengenal. Cukup diunggah sekali: foto terakhir dipakai otomatis setiap bulan sampai kamu mengunggah yang baru (kartu habis masa berlaku atau fotonya kurang jelas). Bulan-bulan lama tetap memakai kartunya sendiri. Tampil di halaman 2.',max:1600},
   {k:'absen',t:'Absensi / daftar hadir',p:'Foto daftar hadir yang sudah ditandatangani. Tampil di halaman 3.',max:2200}
 ];
-function renderFiles(){
-  const f=cur().files, box=$('#files');
-  box.innerHTML = FILES.map(x=>`<div class="card fcard">
-    <div class="pv">${f[x.k]?`<img alt="Pratinjau ${x.t}" data-ref="${f[x.k]}">`:'Belum ada'}</div>
-    <div><h3>${x.t}</h3><p>${f[x.k]&&isTmp(f[x.k])?'<span class="upr">⚠ Mengunggah ke cloud… jangan tutup aplikasi</span>':x.p}</p><div class="fbtns">
-      <button class="btn sm" type="button" data-fpick="${x.k}">${f[x.k]?'Ganti foto':'Unggah foto'}</button>
-      ${f[x.k]?`<button class="btn sm" type="button" data-fdel="${x.k}">Hapus</button>`:''}</div></div></div>`).join('');
-  hydrate(box);
+const fmtTgl=e=>{ const [y,m,d]=e.split('-'); return `${+d} ${MONTHS[+m-1]} ${y}`; };
+const bulanIni=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,7);
+function kartuStat(exp){
+  if(!exp) return null;
+  const today=new Date(Date.now()+7*3600e3).toISOString().slice(0,10), sisa=Math.round((Date.parse(exp+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/864e5);
+  return {sisa, st: sisa<0?'habis':sisa<=30?'segera':'ok'};
 }
+function kartuText(exp){
+  const k=kartuStat(exp); if(!k) return '';
+  return k.st==='habis' ? `⚠ Masa berlaku smartcard sudah habis sejak ${fmtTgl(exp)}. Unggah foto smartcard yang baru.` :
+         k.st==='segera' ? `⚠ Smartcard berlaku sampai ${fmtTgl(exp)} (tinggal ${k.sisa} hari). Siapkan foto kartu yang baru.` :
+         `Smartcard berlaku sampai ${fmtTgl(exp)}.`;
+}
+function renderKwarn(){
+  const el=$('#kwarn'); if(!el) return; const mo=cur(), k=kartuStat(mo.kartu&&mo.kartu.exp);
+  const on=!!(state.nipp&&mo.files.card&&k&&k.st!=='ok'&&key()>=bulanIni()); el.hidden=!on; if(on) el.textContent=kartuText(mo.kartu.exp)+' (tab Berkas)';
+}
+function renderFiles(){
+  const mo=cur(), f=mo.files, box=$('#files'), src=mo.src||{};
+  box.innerHTML = FILES.map(x=>{
+    const up=f[x.k]&&isTmp(f[x.k]);
+    let p=up?'<span class="upr">⚠ Mengunggah ke cloud… jangan tutup aplikasi</span>':x.p, extra='', pick=f[x.k]?'Ganti foto':'Unggah foto', del=!!f[x.k];
+    if(x.k==='card'&&f.card&&key()>=bulanIni()){
+      const exp=(mo.kartu&&mo.kartu.exp)||'', kt=kartuText(exp), bad=kartuStat(exp)&&kartuStat(exp).st!=='ok';
+      extra=`<div class="kexp"><label for="k-exp">Masa berlaku smartcard (boleh dikosongkan)</label><div style="display:flex;gap:6px;flex-wrap:wrap"><input type="date" id="k-exp" value="${esc(exp)}" style="flex:1;min-width:150px"><button class="btn sm" type="button" id="k-save">Simpan tanggal</button></div><p class="note" id="k-msg" style="margin:4px 0 0;${bad?'background:#fde68a;color:#422006;border-radius:6px;padding:4px 8px;font-weight:700':''}">${esc(kt||'Isi tanggalnya agar kamu dan admin diingatkan sebelum kartu habis masa berlakunya.')}</p></div>`;
+    }
+    if(x.k==='absen'&&src.absen==='admin'&&!up){ p='Sudah disediakan admin dan dipakai untuk bulan ini. Kamu tidak perlu mengunggah. Kalau mau, unggah sendiri untuk menggantinya.'; pick='Unggah sendiri'; del=false; }
+    return `<div class="card fcard">
+    <div class="pv">${f[x.k]?`<img alt="Pratinjau ${x.t}" data-ref="${f[x.k]}">`:'Belum ada'}</div>
+    <div><h3>${x.t}</h3><p>${p}</p><div class="fbtns">
+      <button class="btn sm" type="button" data-fpick="${x.k}">${pick}</button>
+      ${del?`<button class="btn sm" type="button" data-fdel="${x.k}">Hapus</button>`:''}</div>${extra}</div></div>`; }).join('');
+  hydrate(box); renderKwarn();
+}
+document.addEventListener('click',async e=>{
+  if(!e.target.closest('#k-save')) return; const mo=cur(), exp=$('#k-exp').value, m=$('#k-msg');
+  if(mo.files.card&&isTmp(mo.files.card)){ m.textContent='Tunggu foto selesai diunggah dulu, baru simpan tanggalnya.'; return; }
+  try{ if(CLOUD) await api('setKartuExp',{...auth(),exp}); mo.kartu=Object.assign({},mo.kartu,{exp}); Object.keys(state.months).forEach(x=>{ if(x!==key()) delete state.months[x]; }); renderFiles(); toast(exp?'Masa berlaku tersimpan.':'Masa berlaku dikosongkan.'); }
+  catch(err){ m.textContent=(err&&err.message)||'Gagal menyimpan tanggal.'; }
+});
 $('#files').addEventListener('click',async e=>{
   const p=e.target.closest('[data-fpick]'), d=e.target.closest('[data-fdel]');
   if(p) openPicker({kind:'file',k:p.dataset.fpick});
-  if(d&&await ask(`Hapus ${FILES.find(x=>x.k===d.dataset.fdel).t.toLowerCase()}?`)) removePhoto({kind:'file',k:d.dataset.fdel});
+  if(d&&await ask(d.dataset.fdel==='card'?(key()>=bulanIni()?'Hapus foto smartcard? Foto ini dipakai untuk bulan ini dan bulan-bulan berikutnya. Bulan-bulan lama tetap memakai kartunya.':'Hapus foto smartcard bulan ini saja?'):`Hapus ${FILES.find(x=>x.k===d.dataset.fdel).t.toLowerCase()}?`)) removePhoto({kind:'file',k:d.dataset.fdel});
 });
 function nslot(n,k,l){
   const r=k===2?n.img2:n.img;
@@ -2034,7 +2085,7 @@ $('#a-login').addEventListener('submit',async e=>{
 function admKeep(t){ try{ if(t) sessionStorage.setItem('imo.adm',t); else sessionStorage.removeItem('imo.adm'); }catch(e){} }
 function adminEnter(r){
   {
-    AD.sid=r.sid||'U'; AD.utama=r.utama!==false; $('#a-sec-office').hidden=$('#a-sec-pin').hidden=$('#a-sec-drive').hidden=$('#a-sec-purge').hidden=!AD.utama; if(r.drive) showDrive(r.drive);
+    AD.sid=r.sid||'U'; AD.utama=r.utama!==false; setTimeout(()=>{ try{ abInit(); }catch(e){} },0); $('#a-sec-office').hidden=$('#a-sec-pin').hidden=$('#a-sec-drive').hidden=$('#a-sec-purge').hidden=!AD.utama; if(r.drive) showDrive(r.drive);
     AD.token=r.token; AD.members=r.members; AD.stasiun=r.stasiun||[]; $('#a-login').hidden=true; $('#a-body').hidden=false; $('#a-msg').textContent='';
     $('#a-office-st').textContent=r.officeName?`Folder terpasang: ${r.officeName}`:'Belum diatur.';
     $('#a-must').hidden=!r.mustChange; renderAdmin(); fillMember({}); admKeep(r.token); rRestore();
@@ -2232,21 +2283,25 @@ $('#r-bulan').addEventListener('input',async()=>{
     $('#r-msg').textContent=rShowHist(m,0)?'Jadwal '+bulanNama(m)+' yang sudah tersimpan ditampilkan.':'Belum ada jadwal tersimpan untuk '+bulanNama(m)+'.';
   }catch(e){ $('#r-msg').textContent='Gagal memuat jadwal tersimpan.'; }
 });
+$('#r-lindung').addEventListener('input',()=>{ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-msg').textContent='Pengaturan diubah. Tekan Periksa dulu lagi sebelum menyimpan.'; });
 $('#r-timpa').addEventListener('input',()=>{ RS.ok=false; $('#r-simpan').disabled=true; $('#r-lanjutw').hidden=true; $('#r-msg').textContent='Pengaturan diubah. Tekan Periksa dulu lagi sebelum menyimpan.'; });
 function rosterView(r){
-  const dn=['MG','SN','SL','RB','KM','JM','SB'], [y,m]=r.month.split('-').map(Number), st={baru:'baru',ubah:'diubah',sama:'sama',manual:'dilewati'};
+  const dn=['MG','SN','SL','RB','KM','JM','SB'], [y,m]=r.month.split('-').map(Number), st={baru:'baru',ubah:'diubah',sama:'sama',manual:'dilewati',jaga:'dijaga: sudah ada dokumen'};
   let h=`<div class="rtab"><table><thead><tr><th>Nama</th>`;
   for(let d=1;d<=r.hari;d++) h+=`<th>${d}<br>${dn[new Date(y,m-1,d).getDay()]}</th>`;
   h+=`</tr></thead><tbody>`;
   r.anggota.forEach(a=>{
     h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${esc(a.nama)}</td>`;
-    a.cells.forEach(c=>{ h+=c.t?`<td class="rc ${c.t} ${c.s}" title="${esc(c.t)} · ${st[c.s]||''}">${esc(c.c)}</td>`:`<td></td>`; });
+    a.cells.forEach(c=>{ h+=c.t?`<td class="rc ${c.t} ${c.s}${c.f?' dok':''}" title="${esc(c.t)} · ${st[c.s]||''}${c.f?' · berisi dokumen (dulu '+esc(c.o||'')+')':''}">${esc(c.c)}${c.f?'<sup>📎</sup>':''}</td>`:`<td></td>`; });
     h+=`</tr>`;
   });
   h+=`</tbody></table></div>`;
   const t=r.total;
   h+=`<p class="note" style="margin:6px 0">${r.anggota.length} anggota. ${t.baru} hari baru, ${t.ubah} hari berubah, ${t.sama} hari sama, <b>${t.manual} hari dilewati</b> karena diubah sendiri oleh anggota (garis merah, tidak ditimpa kecuali kotak "Timpa" dicentang).${t.foto?` <b>${t.foto} hari yang sudah ada fotonya ikut berubah jenis.</b>`:''}</p>`;
-  h+=`<p class="note" style="margin:0 0 6px">Warna: kuning pagi/siang, biru malam, merah libur, kuning terang cuti, abu-abu kegiatan lain. Garis hijau bawah = berubah, garis merah = dilewati.</p>`;
+  { const TL={PAGI:'dinas pagi',SIANG:'dinas siang',MALAM:'dinas malam',LIBUR:'libur',REST:'rest',CUTI:'cuti',LAINNYA:'kegiatan lain',RENWASP:'renwas pagi',RENWASS:'renwas siang',RENWASM:'renwas malam'};
+    const kena=r.anggota.filter(a=>a.fotoHari&&a.fotoHari.length), nJ=r.total.jaga||0, nU=r.total.foto||0;
+    if(kena.length) h=`<div class="um" style="background:#fde68a;color:#422006;border-radius:10px;padding:10px 12px;margin:0 0 10px;display:grid;gap:6px"><p style="margin:0"><b>⚠ ${nJ?nJ+' hari dijaga (jenis tidak diubah)':''}${nJ&&nU?', ':''}${nU?nU+' hari berisi dokumen ikut berubah jenis':''}</b></p><p style="margin:0">Hari berikut sudah berisi dokumen yang diunggah anggota. <b>Dokumennya tidak dihapus</b>, tetapi bila jenis harinya berubah (mis. dari dinas jadi libur) dokumen itu tidak lagi muncul di PDF.${nJ?' Hilangkan centang "Lindungi hari yang sudah berisi dokumen" lalu Periksa lagi bila perubahan ini memang benar.':' Pastikan roster sudah benar sebelum menyimpan.'}</p>`+kena.map(a=>`<div style="border-top:1px solid rgba(0,0,0,.18);padding-top:4px"><b>${esc(a.nama)}</b>: ${a.fotoHari.map(x=>`tgl ${x.d} (${TL[x.dari]||x.dari} → ${TL[x.ke]||x.ke}${x.jaga?', dijaga':''})`).join(', ')}</div>`).join('')+`</div>`+h; }
+  h+=`<p class="note" style="margin:0 0 6px">Warna: kuning pagi/siang, biru malam, merah libur, kuning terang cuti, abu-abu kegiatan lain. Garis hijau bawah = berubah, garis merah = dilewati anggota, garis oranye = dijaga karena sudah ada dokumen, 📎 = hari berisi dokumen.</p>`;
   if(r.belum.length){
     RS.unreg=r.belum;
     h+=`<div class="um warn"><p><b>Belum terdaftar sebagai anggota</b> (jadwalnya tidak disimpan):</p>`+r.belum.map((b,i)=>`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0"><div>${esc(b.nama)} <span class="note">NIPP ${esc(b.nipp)} ${esc(b.jabatan)}</span></div><button class="btn sm" type="button" data-addm="${i}">Tambah</button></div>`).join('')+`</div>`;
@@ -2267,7 +2322,7 @@ async function rosterGo(apply){
   const warn=rosterMonthCheck(p,y,m);
   $('#r-msg').textContent=apply?'Menyimpan…':'Memeriksa…';
   try{
-    const r=await api('adminRoster',{token:AD.token,month:mv,rows:p.rows,overwrite:$('#r-timpa').checked,apply});
+    const r=await api('adminRoster',{token:AD.token,month:mv,rows:p.rows,overwrite:$('#r-timpa').checked,lindungi:$('#r-lindung').checked,apply});
     rosterView(r);
     const w=[...p.warn,warn].filter(Boolean).join(' ');
     const at=waktu();
@@ -2299,9 +2354,11 @@ async function stLoad(){
     let h=`<div class="rtab"><table><thead><tr><th>Nama</th><th>Stasiun</th><th>Jadwal</th><th>Foto dinas</th><th>Kartu</th><th>Absen</th><th>Ket.</th><th>Link Drive</th><th>PDF</th><th>PPT</th><th></th></tr></thead><tbody>`;
     r.anggota.forEach((a,i)=>{
       const warn=[]; if(a.tgl) warn.push(a.tgl+' cek tanggal'); if(a.bukti) warn.push(a.bukti+' bukti kurang');
-      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}</td><td>${yes(a.absen)}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span class="note">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="text-align:center"><button class="btn sm" type="button" data-getppt="${i}">Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button></td></tr>`;
+      h+=`<tr><td class="nm" title="NIPP ${esc(a.nipp)}">${a.siap?'✅ ':''}${esc(a.nama)}</td><td>${esc(a.stasiun)}</td><td>${a.isi}/${a.hari}</td><td>${a.lengkap}/${a.dinas}${warn.length?`<br><small style="color:#c0392b">${esc(warn.join(', '))}</small>`:''}</td><td>${yes(a.kartu)}${a.kartuSt==='habis'||a.kartuSt==='segera'?`<br><small style="color:#b45309;font-weight:700">${a.kartuSt==='habis'?'habis':'segera habis'} ${esc(a.kartuExp)}</small>`:''}</td><td>${yes(a.absen)}${a.absenSrc==='admin'?'<br><small class="note">dari admin</small>':''}</td><td>${a.catatan?`${a.catatan-a.catatanKosong}/${a.catatan}`:'-'}</td><td>${a.pdf?`<small>${esc(a.pdf.at)}</small>`:'<span class="note">belum</span>'}</td><td style="text-align:center"><button class="btn sm" type="button" data-getpdf="${i}"${a.siap?'':' style="opacity:.6"'}>Download</button></td><td style="text-align:center"><button class="btn sm" type="button" data-getppt="${i}">Download</button></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-help="${i}">Bantu isi</button></td></tr>`;
     });
     h+=`</tbody></table></div>`;
+    { const kh=r.anggota.filter(a=>a.kartuSt==='habis'), ks=r.anggota.filter(a=>a.kartuSt==='segera');
+      if(kh.length||ks.length) h=`<div class="um info" style="background:#fde68a;color:#422006"><p style="margin:0"><b>⚠ Masa berlaku smartcard</b>${kh.length?`<br>Sudah habis: ${kh.map(a=>esc(a.nama)).join(', ')}.`:''}${ks.length?`<br>Segera habis (30 hari): ${ks.map(a=>esc(a.nama)+' ('+esc(a.kartuExp)+')').join(', ')}.`:''}</p></div>`+h; }
     const sp=r.anggota.filter(a=>a.siap).length, kp=r.anggota.filter(a=>a.pdf).length;
     h+=`<p class="note" style="margin:6px 0">${sp} dari ${r.anggota.length} anggota sudah lengkap (✅). ${kp} sudah mengirim PDF ke Drive kantor.</p>`;
     h+=`<div class="actions"><button class="btn" type="button" data-bulk="pdf">Download semua PDF</button><button class="btn" type="button" data-bulk="ppt">Download semua PPT</button></div>`;
@@ -2467,6 +2524,55 @@ $('#pwa-btn').addEventListener('click',async()=>{
   n.textContent=t; n.hidden=false;
 });
 
+
+
+/* ---------- admin: absensi bulanan untuk anggota ---------- */
+const AB={pending:null};
+function abMonth(){ return $('#ab-thn').value+'-'+$('#ab-bln').value; }
+function abSid(){ return AD.utama?($('#ab-sid').value||'UTAMA'):''; }
+function abInit(){
+  const b=$('#ab-bln'), t=$('#ab-thn'), now=new Date(Date.now()+7*3600e3), y0=now.getUTCFullYear();
+  if(!b.options.length){ b.innerHTML=MONTHS.map((n,i)=>`<option value="${pad(i+1)}">${n}</option>`).join(''); t.innerHTML=[y0-1,y0,y0+1].map(y=>`<option>${y}</option>`).join(''); b.value=pad(now.getUTCMonth()+1); t.value=String(y0); }
+  $('#ab-sidw').hidden=!AD.utama;
+  if(AD.utama){ const cur0=$('#ab-sid').value; $('#ab-sid').innerHTML=(AD.stasiun||[]).map(s=>`<option value="${esc(s.sid)}">${esc(s.abbr)}</option>`).join(''); if(cur0) $('#ab-sid').value=cur0; }
+  abLoad();
+}
+async function abLoad(){
+  try{
+    const r=await api('adminAbsenList',{token:AD.token,month:abMonth(),sid:abSid()});
+    $('#ab-list').innerHTML=r.entries.length?'<b>Sudah diunggah admin untuk bulan ini:</b>'+r.entries.map((e,i)=>`<div class="mrow" style="grid-template-columns:minmax(0,1fr) auto auto"><div><b>${e.scope==='S'?'Seluruh anggota '+esc(e.abbr):esc(e.nama)}</b> <span class="note">${esc(e.waktu)} · ${esc(e.oleh)}</span></div><button class="btn sm" type="button" data-abview="${esc(e.id)}">Lihat</button><button class="btn sm" type="button" data-abdel="${e.scope}" data-nipp="${esc(e.nipp||'')}">Hapus</button></div>`).join(''):'<p class="note">Belum ada absensi dari admin untuk bulan ini.</p>';
+  }catch(err){ $('#ab-list').innerHTML=''; $('#ab-msg').textContent=(err&&err.message)||'Gagal memuat daftar.'; }
+}
+$('#ab-bln').addEventListener('change',abLoad); $('#ab-thn').addEventListener('change',abLoad); $('#ab-sid').addEventListener('change',()=>{ $('#ab-pick').hidden=true; abLoad(); });
+$('#ab-go').addEventListener('click',()=>$('#ab-file').click());
+$('#ab-file').addEventListener('change',async()=>{
+  const f=$('#ab-file').files[0]; $('#ab-file').value=''; if(!f) return;
+  $('#ab-msg').textContent='Memproses foto…';
+  try{ const url=await fitFile(f,MAX_BYTES); AB.pending=url.split(',')[1]; $('#ab-msg').textContent=''; }
+  catch(err){ $('#ab-msg').textContent='Foto tidak bisa dibaca. Coba foto lain.'; return; }
+  const semua=await ask(`Gunakan foto ini untuk seluruh anggota${AD.utama?' stasiun '+($('#ab-sid').selectedOptions[0]||{}).textContent:''} bulan ${MONTHS[+$('#ab-bln').value-1]} ${$('#ab-thn').value}?`,{title:'Gunakan untuk seluruh anggota?',ok:'Ya, seluruh anggota',no:'Tidak, pilih anggota',danger:false});
+  if(semua) return abSend('all',[]);
+  const sd=abSid()||'UTAMA', utamaSid=((AD.stasiun||[]).find(s=>s.utama)||{}).sid||'UTAMA';
+  const L=AD.members.filter(m=>m.aktif&&m.verif&&((m.sid||utamaSid)===(AD.utama?sd:(m.sid||utamaSid))));
+  $('#ab-mem').innerHTML=L.length?L.map(m=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" value="${esc(m.nipp)}"> ${esc(m.nama)} <span class="note">${esc(m.jabatan)}</span></label>`).join(''):'<p class="note">Tidak ada anggota aktif.</p>';
+  $('#ab-pick').hidden=false;
+});
+$('#ab-all').addEventListener('click',()=>{ const bx=[...document.querySelectorAll('#ab-mem input')], on=bx.some(x=>!x.checked); bx.forEach(x=>x.checked=on); });
+$('#ab-cancel').addEventListener('click',()=>{ AB.pending=null; $('#ab-pick').hidden=true; $('#ab-msg').textContent='Dibatalkan.'; });
+$('#ab-apply').addEventListener('click',()=>{ const n=[...document.querySelectorAll('#ab-mem input:checked')].map(x=>x.value); if(!n.length){ $('#ab-msg').textContent='Pilih minimal satu anggota.'; return; } abSend('some',n); });
+async function abSend(scope,nipps){
+  if(!AB.pending) return; $('#ab-msg').textContent='Mengunggah…'; $('#ab-go').disabled=true;
+  try{ const r=await api('adminPutAbsen',{token:AD.token,month:abMonth(),sid:abSid(),scope,nipps,data:AB.pending}); AB.pending=null; $('#ab-pick').hidden=true; $('#ab-msg').textContent=scope==='all'?'Tersimpan: dipakai untuk seluruh anggota.':'Tersimpan untuk '+nipps.length+' anggota.'; abLoad(); }
+  catch(err){ $('#ab-msg').textContent=(err&&err.message)||'Gagal mengunggah.'; }
+  $('#ab-go').disabled=false;
+}
+$('#ab-list').addEventListener('click',async e=>{
+  const v=e.target.closest('[data-abview]'), d=e.target.closest('[data-abdel]');
+  if(v){ const w=window.open('about:blank','_blank'); try{ const r=await api('adminAbsenFile',{token:AD.token,id:v.dataset.abview}); const bin=atob(r.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); const url=URL.createObjectURL(new Blob([u],{type:r.mime||'image/jpeg'})); if(w) w.location.href=url; else $('#ab-msg').textContent='Pop-up diblokir.'; }catch(err){ try{ if(w) w.close(); }catch(x){} $('#ab-msg').textContent=(err&&err.message)||'Gagal membuka.'; } }
+  if(d&&await ask(d.dataset.abdel==='S'?'Hapus absensi untuk seluruh anggota bulan ini? Anggota yang mengunggah sendiri tidak terpengaruh.':'Hapus absensi khusus anggota ini?',{title:'Hapus absensi',ok:'Hapus',no:'Batal'})){
+    try{ await api('adminDelAbsen',{token:AD.token,month:abMonth(),sid:abSid(),scope:d.dataset.abdel,nipp:d.dataset.nipp}); abLoad(); }catch(err){ $('#ab-msg').textContent=(err&&err.message)||'Gagal menghapus.'; }
+  }
+});
 
 /* ---------- unduh massal (admin): satu anggota per satu waktu, bisa dilanjutkan ---------- */
 const BK='imo.bulk';
