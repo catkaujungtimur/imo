@@ -731,8 +731,8 @@ async function idbPut(k,v){ try{ const db=await idb(); if(db) db.transaction('f'
 async function idbClear(){ try{ const db=await idb(); if(db) db.transaction('f','readwrite').objectStore('f').clear(); }catch(e){} }
 async function imgData(ref){
   if(!ref) return null;
-  if(ref.startsWith('data:')) return ref;
   if(dataMem.has(ref)) return dataMem.get(ref);
+  if(ref.startsWith('data:')) return ref;
   if(inflight.has(ref)) return inflight.get(ref);
   const p = (async()=>{
     let v = await idbGet(ref);
@@ -1697,6 +1697,76 @@ async function pool(items,n,fn){
   await Promise.all(Array.from({length:Math.min(n,items.length)},run));
 }
 
+
+/* ---------- PDF vektor: gambar ke kanvas (pratinjau) dan ke jsPDF (teks & garis tajam) sekaligus ---------- */
+const PDFIMG=new WeakMap(); let pdfImgN=0;
+function hexRgb(c){ c=String(c||'#000').trim(); if(c[0]!=='#') return [0,0,0]; if(c.length===4) c='#'+[1,2,3].map(i=>c[i]+c[i]).join(''); return [1,3,5].map(i=>parseInt(c.substr(i,2),16)||0); }
+function pdfTxt(t){ return String(t==null?'':t).replace(/[\u2013\u2014]/g,'-').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/\u2022/g,'-').replace(/\u2026/g,'...').replace(/[^\x20-\x7e\xa0-\xff]/g,''); }
+function pdfImgInfo(img,sx,sy,sw,sh){
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+  if(sw==null){ sx=0; sy=0; sw=iw; sh=ih; }
+  const full=sx===0&&sy===0&&Math.abs(sw-iw)<1&&Math.abs(sh-ih)<1, key=[sx,sy,sw,sh].map(Math.round).join('|');
+  let m=PDFIMG.get(img); if(!m){ m=new Map(); PDFIMG.set(img,m); }
+  if(m.has(key)) return m.get(key);
+  let info;
+  if(full && /^data:image\/jpeg/i.test(img.src||'')) info={url:img.src,fmt:'JPEG'};
+  else{
+    const k=Math.min(1,1800/Math.max(sw,sh)), w=Math.max(1,Math.round(sw*k)), h=Math.max(1,Math.round(sh*k));
+    const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d');
+    g.drawImage(img,sx,sy,sw,sh,0,0,w,h);
+    const t=document.createElement('canvas'); t.width=48; t.height=48; const tg=t.getContext('2d'); tg.drawImage(c,0,0,48,48);
+    const px=tg.getImageData(0,0,48,48).data; let alpha=false; for(let i=3;i<px.length;i+=4) if(px[i]<250){ alpha=true; break; }
+    if(alpha) info={url:c.toDataURL('image/png'),fmt:'PNG'};
+    else{ const c2=document.createElement('canvas'); c2.width=w; c2.height=h; const g2=c2.getContext('2d'); g2.fillStyle='#fff'; g2.fillRect(0,0,w,h); g2.drawImage(c,0,0); info={url:c2.toDataURL('image/jpeg',.92),fmt:'JPEG'}; }
+  }
+  info.alias='im'+(++pdfImgN); m.set(key,info); return info;
+}
+class Tee{
+  constructor(cx,doc,k){
+    this.cx=cx; this.doc=doc; this.k=k; this.stack=[]; this.path=[]; this.__ov=[]; this.dash=[];
+    this.st={font:'10px Arial',fillStyle:'#000',strokeStyle:'#000',lineWidth:1,textAlign:'left',textBaseline:'alphabetic',lineCap:'butt',lineJoin:'miter'};
+    Object.keys(this.st).forEach(p=>Object.defineProperty(this,p,{get:()=>this.st[p],set:v=>{ this.st[p]=v; if(this.cx) this.cx[p]=v; }}));
+  }
+  _font(scale){
+    const f=this.st.font, m=/([\d.]+)px/.exec(f)||[], bold=/bold|\b[6-9]00\b/.test(f), serif=/Times|Serif|Georgia/i.test(f)&&!/Sans/i.test(f);
+    const d=this.doc; d.setFont(serif?'times':'helvetica',bold?'bold':'normal');
+    const s=(+m[1]||10)*this.k*0.75*(scale||1); d.setFontSize(s); return s;
+  }
+  measureText(t){ this._font(); return {width:this.doc.getTextWidth(pdfTxt(t))/this.k}; }
+  setLineDash(a){ this.dash=a||[]; if(this.cx) this.cx.setLineDash(this.dash); }
+  save(){ this.stack.push({st:{...this.st},dash:this.dash}); if(this.cx) this.cx.save(); }
+  restore(){ if(this.stack.length){ const o=this.stack.pop(); this.st=o.st; this.dash=o.dash; } if(this.cx) this.cx.restore(); }
+  beginPath(){ this.path=[]; if(this.cx) this.cx.beginPath(); }
+  moveTo(x,y){ this.path.push([[x,y]]); if(this.cx) this.cx.moveTo(x,y); }
+  lineTo(x,y){ const p=this.path[this.path.length-1]; if(p) p.push([x,y]); if(this.cx) this.cx.lineTo(x,y); }
+  _pen(){
+    const d=this.doc,k=this.k,[r,g,b]=hexRgb(this.st.strokeStyle); d.setDrawColor(r,g,b); d.setLineWidth(this.st.lineWidth*k);
+    d.setLineCap(this.st.lineCap==='round'?1:0); d.setLineJoin(this.st.lineJoin==='round'?1:0);
+    d.setLineDashPattern(this.dash.map(v=>v*k),0);
+  }
+  stroke(){
+    if(this.cx) this.cx.stroke();
+    this._pen(); const d=this.doc,k=this.k;
+    this.path.forEach(p=>{ for(let i=1;i<p.length;i++) d.line(p[i-1][0]*k,p[i-1][1]*k,p[i][0]*k,p[i][1]*k); });
+    d.setLineDashPattern([],0);
+  }
+  strokeRect(x,y,w,h){ if(this.cx) this.cx.strokeRect(x,y,w,h); this._pen(); const k=this.k; this.doc.rect(x*k,y*k,w*k,h*k,'S'); this.doc.setLineDashPattern([],0); }
+  fillRect(x,y,w,h){ if(this.cx) this.cx.fillRect(x,y,w,h); const d=this.doc,k=this.k,[r,g,b]=hexRgb(this.st.fillStyle); d.setFillColor(r,g,b); d.rect(x*k,y*k,w*k,h*k,'F'); }
+  fillText(t,x,y,maxW){
+    if(this.cx){ if(maxW) this.cx.fillText(t,x,y,maxW); else this.cx.fillText(t,x,y); }
+    const d=this.doc,k=this.k,[r,g,b]=hexRgb(this.st.fillStyle); let sc=1;
+    if(maxW){ this._font(); const w=d.getTextWidth(pdfTxt(t))/k; if(w>maxW) sc=maxW/w; }
+    this._font(sc); d.setTextColor(r,g,b);
+    const bl=this.st.textBaseline, ta=this.st.textAlign;
+    d.text(pdfTxt(t),x*k,y*k,{align:ta==='center'?'center':ta==='right'?'right':'left',baseline:bl==='middle'?'middle':bl==='top'?'top':'alphabetic'});
+  }
+  drawImage(img,a,b,c,d2,e,f,g,h){
+    let sx,sy,sw,sh,dx,dy,dw,dh;
+    if(e===undefined){ dx=a; dy=b; dw=c; dh=d2; } else { sx=a; sy=b; sw=c; sh=d2; dx=e; dy=f; dw=g; dh=h; }
+    if(this.cx){ if(e===undefined) this.cx.drawImage(img,dx,dy,dw,dh); else this.cx.drawImage(img,sx,sy,sw,sh,dx,dy,dw,dh); }
+    const i=pdfImgInfo(img,sx,sy,sw,sh), k=this.k; this.doc.addImage(i.url,i.fmt,dx*k,dy*k,dw*k,dh*k,i.alias,i.fmt==='PNG'?'FAST':'NONE');
+  }
+}
 /* ---------- membuat PDF ---------- */
 let built=null;
 function resetResult(){ built=null; $('#result').hidden=true; $('#mkMsg').textContent=''; $('#sendMsg').innerHTML=''; renderChecks(); }
@@ -1755,25 +1825,21 @@ $('#mk').addEventListener('click',async()=>{
   try{
     const list=pageList(), refs=collectRefs(); let got=0;
     await pool(refs,4,async r=>{ await loadImg(r); setMk(`Mengambil foto ${++got} dari ${refs.length}…`); });
-    const chrome=[], overs=[], jpg=[], thumbs=[], names=[];
+    const jpg=[], thumbs=[], names=[];
+    setMk('Menyusun halaman…'); await tick();
+    const {jsPDF}=window.jspdf;
+    const doc=new jsPDF({orientation:'landscape',unit:'px',format:[W,H],compress:true,hotfixes:['px_scaling']});
     for(let i=0;i<list.length;i++){
       setMk(`Menyusun halaman ${i+1} dari ${list.length}…`); await tick();
-      const c=document.createElement('canvas'); c.width=W*S; c.height=H*S; const x=c.getContext('2d'); x.scale(S,S);
-      x.textBaseline='alphabetic'; x.__ov=[]; await list[i].draw(x);
-      chrome.push(c.toDataURL('image/jpeg',.88)); overs.push(x.__ov);
+      if(i) doc.addPage([W,H],'landscape');
+      const c=document.createElement('canvas'); c.width=W*S; c.height=H*S; const cx=c.getContext('2d'); cx.scale(S,S);
+      cx.textBaseline='alphabetic'; const x=new Tee(cx,doc,1); await list[i].draw(x);
+      for(const o of x.__ov) await pdfPlace(doc,o);
       const comp=composite(c,x.__ov); jpg.push(comp.toDataURL('image/jpeg',.8));
       const t=document.createElement('canvas'); t.width=300; t.height=Math.round(300*H/W); t.getContext('2d').drawImage(comp,0,0,t.width,t.height); thumbs.push(t.toDataURL('image/jpeg',.7));
       names.push(list[i].n);
     }
     const apx=[];
-    setMk('Menggabung menjadi PDF…'); await tick();
-    const {jsPDF}=window.jspdf;
-    const doc=new jsPDF({orientation:'landscape',unit:'px',format:[W,H],compress:true,hotfixes:['px_scaling']});
-    for(let i=0;i<chrome.length;i++){
-      if(i) doc.addPage([W,H],'landscape');
-      doc.addImage(chrome[i],'JPEG',0,0,W,H,undefined,'FAST');
-      for(const o of overs[i]) await pdfPlace(doc,o);
-    }
     for(const a of apx){
       const tr=trimWhite(a.img), H2=appH(tr);
       doc.addPage([AW,H2],'portrait');
