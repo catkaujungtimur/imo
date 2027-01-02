@@ -201,6 +201,7 @@ details summary{cursor:pointer;font-weight:700}
 .lbz{display:flex;gap:6px;align-items:center;font-size:13px}
 .lb img{position:absolute;left:50%;top:50%;transform-origin:center;user-select:none;-webkit-user-drag:none}
 .lb img{max-width:100%;max-height:100%;background:#fff;border-radius:4px}
+#crop .sub{font-size:13px}.wn1{margin-top:6px;font-size:12.5px;color:var(--warn);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;z-index:40;max-width:90%;font-size:14px}
 #toast[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .25s}}
@@ -396,8 +397,22 @@ input[type=password]{width:100%;min-width:0;background:var(--bg);border:1px soli
   </section>
 </div>
 
+<div class="gate" id="crop" hidden style="z-index:75">
+  <div class="gcard" role="dialog" aria-modal="true" aria-labelledby="crop-t" style="max-height:94vh;overflow:auto">
+    <h2 id="crop-t">Sesuaikan foto</h2>
+    <p class="sub" id="crop-sub" style="margin:0">Foto dokumentasi harus berbentuk kotak (1:1). Geser foto sampai bagian terpenting ada di dalam kotak. Bisa diperkecil sampai seluruh foto terlihat (sisi kosong jadi putih).</p>
+    <canvas id="crop-cv" width="320" height="320" style="width:100%;max-width:340px;justify-self:center;touch-action:none;border:2px solid var(--navy);border-radius:10px;background:#eee;cursor:grab"></canvas>
+    <div style="display:grid;grid-template-columns:repeat(3,44px);gap:6px;justify-content:center">
+      <span></span><button class="btn sm" type="button" data-nudge="0,1" aria-label="Geser foto ke atas">▲</button><span></span>
+      <button class="btn sm" type="button" data-nudge="1,0" aria-label="Geser foto ke kiri">◀</button><span></span><button class="btn sm" type="button" data-nudge="-1,0" aria-label="Geser foto ke kanan">▶</button>
+      <span></span><button class="btn sm" type="button" data-nudge="0,-1" aria-label="Geser foto ke bawah">▼</button><span></span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center"><button class="btn sm" type="button" id="crop-zm" aria-label="Perkecil">−</button><input type="range" id="crop-z" min="1" max="3" step="0.02" value="1" aria-label="Perbesar" style="flex:1"><button class="btn sm" type="button" id="crop-zp" aria-label="Perbesar">+</button><b id="crop-pct" style="min-width:48px;text-align:right">100%</b></div>
+    <div class="actions"><button class="btn pri" id="crop-ok" type="button">Pakai foto ini</button><button class="btn" id="crop-skip" type="button">Pakai apa adanya</button><button class="btn" id="crop-no" type="button">Batal</button></div>
+  </div>
+</div>
 <div id="busy" hidden>Memuat data bulan ini…</div>
-<div class="gate" id="gate" hidden>
+<div class="gate" id="gate">
   <a id="l-home" href="https://catkaujungtimur.github.io/home/" aria-label="Beranda" title="Beranda" style="position:fixed;top:max(10px,env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));z-index:51;width:52px;height:52px;border-radius:15px;background:#12122b;border:1.5px solid #33335f;color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg></a>
   <form class="gcard" id="gform">
     <div class="logo" aria-hidden="true">IMO</div>
@@ -1128,7 +1143,7 @@ function renderCtl(){
     h=`<div class="card ref">${t==='LAINNYA'?`<div><label for="d-lbl">Tulisan merah di halaman</label><input type="text" id="d-lbl" value="${esc(o.lbl||'')}" placeholder="Contoh: DIKLAT" autocomplete="off"></div>`:''}`+
       `<div class="upc ${dv?'has':''}"><div><b>Dokumen bukti</b><small>${dv?slotNote(dv,''):(legacy?'Memakai bukti dari halaman keterangan (cara lama). Unggah dokumen di sini untuk menggantinya.':'Surat atau dokumen pendukung untuk tanggal ini')}</small></div><div class="fbtns"><button class="btn ${dv?'':'pri'}" type="button" data-up="d">${dv?'Ganti':'Unggah'}</button>${dv?`<button class="btn" type="button" data-view="d">Lihat</button><button class="btn" type="button" data-rm="d">Hapus</button>`:''}</div></div></div>`;
   } else h=`<p class="note">${TYPES[t].label[0]+TYPES[t].label.slice(1).toLowerCase()}: tidak perlu foto.</p>`;
-  $('#ctl').innerHTML=h;
+  $('#ctl').innerHTML=h; warnSquare();
 }
 const rosterLabel = (t,l) => t==='LAINNYA' ? ((l||'').trim()||'KEGIATAN LAIN') : (TYPES[t]?TYPES[t].label:t);
 function renderMsg(){
@@ -1443,6 +1458,73 @@ $('#notes').addEventListener('click',async e=>{
   }
 });
 
+/* ---------- Sesuaikan foto kegiatan (1:1) ---------- */
+const CR={img:null,z:1,ox:0,oy:0,cb:null,drag:null};
+const isSquare=(w,h)=>Math.abs(w/h-1)<=0.02;
+function crBase(){ const S=320; return Math.max(S/CR.img.naturalWidth,S/CR.img.naturalHeight); }
+function crClamp(){
+  const S=320,s=crBase()*CR.z,w=CR.img.naturalWidth*s,h=CR.img.naturalHeight*s;
+  CR.ox=w<=S?(S-w)/2:Math.min(0,Math.max(S-w,CR.ox)); CR.oy=h<=S?(S-h)/2:Math.min(0,Math.max(S-h,CR.oy));
+}
+function crDraw(){
+  const cv=$('#crop-cv'),x=cv.getContext('2d'),s=crBase()*CR.z; crClamp();
+  x.clearRect(0,0,320,320); x.drawImage(CR.img,CR.ox,CR.oy,CR.img.naturalWidth*s,CR.img.naturalHeight*s);
+}
+function crMin(){ const a=CR.img.naturalWidth,b=CR.img.naturalHeight; return Math.min(a,b)/Math.max(a,b); }
+function crPct(){ $('#crop-pct').textContent=Math.round(CR.z*100)+'%'; }
+function cropDlg(url,o){
+  const im=new Image();
+  im.onload=()=>{
+    CR.img=im; CR.z=1; CR.cb=o; const zs=$('#crop-z'); zs.min=Math.max(.2,Math.floor(crMin()*100)/100); zs.max=3; zs.value=1; crPct();
+    const S=320,s=crBase(); CR.ox=(S-im.naturalWidth*s)/2; CR.oy=(S-im.naturalHeight*s)/2;
+    $('#crop-skip').style.display=o.skip?'':'none'; $('#crop').hidden=false; crDraw();
+  };
+  im.onerror=()=>{ if(o.skip) o.skip(); };
+  im.src=url;
+}
+(()=>{
+  const cv=$('#crop-cv'), pos=e=>{ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*320/r.width,y:(e.clientY-r.top)*320/r.height}; };
+  cv.addEventListener('pointerdown',e=>{ cv.setPointerCapture(e.pointerId); const p=pos(e); CR.drag={x:p.x-CR.ox,y:p.y-CR.oy}; cv.style.cursor='grabbing'; });
+  cv.addEventListener('pointermove',e=>{ if(!CR.drag) return; const p=pos(e); CR.ox=p.x-CR.drag.x; CR.oy=p.y-CR.drag.y; crDraw(); });
+  const up=()=>{ CR.drag=null; cv.style.cursor='grab'; };
+  cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+  $('#crop-z').addEventListener('input',e=>{
+    const S=320,old=crBase()*CR.z, cxI=(S/2-CR.ox)/old, cyI=(S/2-CR.oy)/old; CR.z=+e.target.value; const s=crBase()*CR.z;
+    CR.ox=S/2-cxI*s; CR.oy=S/2-cyI*s; crDraw(); crPct();
+  });
+})();
+document.querySelectorAll('[data-nudge]').forEach(b=>b.addEventListener('click',()=>{ const [dx,dy]=b.dataset.nudge.split(',').map(Number); CR.ox+=dx*16; CR.oy+=dy*16; crDraw(); }));
+function crZoom(dz){ const z=$('#crop-z'); z.value=Math.min(3,Math.max(+z.min,+z.value+dz)); z.dispatchEvent(new Event('input')); }
+$('#crop-zm').addEventListener('click',()=>crZoom(-.2)); $('#crop-zp').addEventListener('click',()=>crZoom(.2));
+function crOut(){
+  const im=CR.img, s=crBase()*CR.z, side=Math.round(Math.min(1600,320/Math.min(s,1e9))), k=side/320;
+  const c=document.createElement('canvas'); c.width=c.height=side; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,side,side);
+  x.drawImage(im,CR.ox*k,CR.oy*k,im.naturalWidth*s*k,im.naturalHeight*s*k);
+  let q=.9,u=c.toDataURL('image/jpeg',q); while(u.length*0.75>MAX_BYTES_FOTO && q>.4){ q-=.1; u=c.toDataURL('image/jpeg',q); }
+  return u;
+}
+$('#crop-ok').addEventListener('click',()=>{ const o=CR.cb; $('#crop').hidden=true; if(o&&o.ok) o.ok(crOut()); });
+$('#crop-skip').addEventListener('click',()=>{ const o=CR.cb; $('#crop').hidden=true; if(o&&o.skip) o.skip(); });
+$('#crop-no').addEventListener('click',()=>{ $('#crop').hidden=true; });
+
+
+/* peringatan bila foto kegiatan belum 1:1 + tombol Sesuaikan */
+async function warnSquare(){
+  const d=curDay, ref=(cur().days[d]||{}).g; if(!ref||isTmp(ref)&&!dataMem.has(ref)) return;
+  const u=await imgData(ref); if(!u) return;
+  const im=await new Promise(ok=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>ok(null); i.src=u; });
+  if(!im||isSquare(im.naturalWidth,im.naturalHeight)||d!==curDay) return;
+  const btn=$('#ctl [data-up="g"]'); if(!btn) return; const box=btn.closest('.upc').firstElementChild; if(box.querySelector('.wn1')) return;
+  box.insertAdjacentHTML('beforeend','<div class="wn1">⚠ Foto tidak 1:1 (akan terpotong/ada bagian kosong). <button class="btn sm" type="button" data-adj>Sesuaikan</button></div>');
+}
+$('#ctl').addEventListener('click',async e=>{
+  if(!e.target.closest('[data-adj]')) return;
+  const d=curDay, o=cur().days[d]||{}; if(!o.g) return;
+  const u=await imgData(o.g); if(!u) return;
+  const gd=o.gx?o.gdate:'';
+  cropDlg(u,{ok:url=>storePhoto({kind:'day',d,k:'g'},url,gd)});
+});
+
 /* ---------- pemilih foto ---------- */
 async function handleFile(f,t){
   if(!f||!t) return;
@@ -1450,6 +1532,10 @@ async function handleFile(f,t){
     const edge = t.kind==='day' ? (t.k==='s'?3000:1200) : t.kind==='file' ? FILES.find(x=>x.k===t.k).max : 2000;
     const url=await fitFile(f,(t.kind==='day'&&t.k==='g')?MAX_BYTES_FOTO:MAX_BYTES);
     const gdate=(t.kind==='day'&&t.k==='g') ? await exifDate(f) : '';
+    if(t.kind==='day'&&t.k==='g'){
+      const im=await new Promise(ok=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>ok(null); i.src=url; });
+      if(im&&!isSquare(im.naturalWidth,im.naturalHeight)){ toast('Foto tidak berukuran 1:1. Silakan disesuaikan.'); cropDlg(url,{ok:u=>storePhoto(t,u,gdate),skip:()=>storePhoto(t,url,gdate)}); return; }
+    }
     storePhoto(t,url,gdate);
   }catch(err){ toast('Foto tidak bisa dibaca. Coba pilih file gambar lain.'); }
 }
@@ -1817,6 +1903,7 @@ function appendixCanvas(tr,cap,scale){
   return c;
 }
 function setMk(t){ $('#mkMsg').textContent=t; }
+function setMkH(a,b){ $('#mkMsg').innerHTML='<span>'+a+'<b>'+b+'</b></span>'; }
 
 $('#mk').addEventListener('click',async()=>{
   if(!window.jspdf){ setMk('Pustaka PDF belum termuat. Periksa sambungan internet lalu coba lagi.'); return; }
@@ -1858,10 +1945,10 @@ $('#mk').addEventListener('click',async()=>{
     $('#sizeNote').textContent=`${names.length} halaman · ${(blob.size/1048576).toFixed(1)} MB · ${name}`;
     $('#send').disabled=!(CLOUD&&state.office); $('#send').hidden=CLOUD&&!state.office;
     $('#sendNote').textContent = !CLOUD ? 'Kirim ke Drive kantor aktif setelah penyimpanan cloud terpasang.' : (state.office?'':'PDF kamu unduh, lalu kirim ke kantormu sendiri.');
-    $('#result').hidden=false; setMk('PDF siap. Ketuk halaman untuk memeriksa. Zoom di pembaca PDF untuk membaca tulisan kecil.');
+    $('#result').hidden=false; setMkH('PDF siap. Ketuk halaman untuk memeriksa. ','Gambar kecil di bawah ini hanya pratinjau, jadi tampak buram. PDF yang kamu unduh tajam.');
     if(!state.helper){
       const my=built; $('#dlppt').disabled=true; setMk('PDF siap. Sekarang menyusun PPT…'); await tick();
-      try{ my.ppt=await buildPptx(); if(built===my) setMk('PDF dan PPT siap. Ketuk halaman untuk memeriksa. Zoom di pembaca PDF untuk membaca tulisan kecil.'); }
+      try{ my.ppt=await buildPptx(); if(built===my) setMkH('PDF dan PPT siap. Ketuk halaman untuk memeriksa. ','Gambar kecil di bawah ini hanya pratinjau, jadi tampak buram. PDF yang kamu unduh tajam.'); }
       catch(e){ my.ppt=null; if(built===my) setMk('PDF siap. PPT belum berhasil disusun otomatis; tombol Unduh PPT akan mencoba lagi.'); }
       $('#dlppt').disabled=false;
     }
@@ -2870,7 +2957,7 @@ async function runBulk(){
 async function boot(){
   fillProfile(); 
   if(!CLOUD){
-    makeDemo(); seedDemo(); curDay=firstIncomplete(); renderSched(); renderFiles(); renderNotes(); renderChecks(); refreshHarian(); return;
+    $('#gate').hidden=true; makeDemo(); seedDemo(); curDay=firstIncomplete(); renderSched(); renderFiles(); renderNotes(); renderChecks(); refreshHarian(); return;
   }
   $('#demoBar').hidden=true; $('#gate').hidden=false; renderSched(); renderChecks(); refreshHarian();
   if(location.hash==='#bulk'){ state.helper=true; await runBulk(); return; }
